@@ -3,14 +3,12 @@ const { test, expect } = require('@playwright/test');
 test('USB save writes the four-second expression to the chosen file without Bluetooth', async ({ page }) => {
   await page.addInitScript(() => {
     Object.defineProperty(navigator, 'bluetooth', { configurable: true, value: undefined });
-    window.showSaveFilePicker = async (options) => {
+    window.showDirectoryPicker = async (options) => {
       if (!navigator.userActivation.isActive) throw new Error('Missing user gesture');
-      window.chosenName = options.suggestedName;
+      if (options.mode !== 'readwrite') throw new Error('Missing directory write access');
       const root = await navigator.storage.getDirectory();
-      const bag = await root.getDirectoryHandle('BAG', { create: true });
-      const handle = await bag.getFileHandle(options.suggestedName, { create: true });
-      window.chosenFile = handle;
-      return handle;
+      window.chosenBag = await root.getDirectoryHandle('BAG', { create: true });
+      return root;
     };
   });
   await page.goto('/badge/');
@@ -19,7 +17,7 @@ test('USB save writes the four-second expression to the chosen file without Blue
   await page.getByRole('button', { name: 'USB 드라이브에 저장' }).click();
   await expect(page.locator('#status')).toContainText('저장 완료');
   const data = await page.evaluate(async () => {
-    const file = await window.chosenFile.getFile();
+    const file = await (await window.chosenBag.getFileHandle('MOAKIT.AVI')).getFile();
     const bytes = new Uint8Array(await file.arrayBuffer());
     const view = new DataView(bytes.buffer);
     const text = new TextDecoder('latin1').decode(bytes);
@@ -30,7 +28,7 @@ test('USB save writes the four-second expression to the chosen file without Blue
       height: view.getUint32(header + 36, true), frameMicros: view.getUint32(header, true)
     };
   });
-  expect(data.name).toMatch(/^M[\dA-F]{7}\.AVI$/);
+  expect(data.name).toBe('MOAKIT.AVI');
   expect(data.bytes).toBeGreaterThan(10_000);
   expect(data).toMatchObject({ riff: 'RIFF', type: 'AVI ', frames: 32, width: 368, height: 368, frameMicros: 125000 });
 });
@@ -38,10 +36,11 @@ test('USB save writes the four-second expression to the chosen file without Blue
 test('closing the save dialog and a failed disk write both leave the editor usable', async ({ page }) => {
   await page.addInitScript(() => {
     let attempt = 0;
+    window.showDirectoryPicker = undefined;
     window.showSaveFilePicker = async () => {
       if (!attempt++) throw new DOMException('Cancelled', 'AbortError');
       return {
-        name: 'TEST.AVI',
+        name: 'MOAKIT.AVI',
         createWritable: async () => ({
           write: async () => {},
           close: async () => { throw new DOMException('Disk unavailable', 'NotReadableError'); },
@@ -62,6 +61,7 @@ test('closing the save dialog and a failed disk write both leave the editor usab
 
 test('devices without a native save picker keep their Bluetooth action', async ({ page }) => {
   await page.addInitScript(() => {
+    window.showDirectoryPicker = undefined;
     window.showSaveFilePicker = undefined;
     Object.defineProperty(navigator, 'bluetooth', { configurable: true, value: { requestDevice() {} } });
   });
@@ -88,4 +88,34 @@ test('USB AutoPlay guidance stays hidden on a tablet', async ({ page }) => {
   });
   await page.goto('/badge/');
   await expect(page.locator('#usb-autoplay')).toBeHidden();
+});
+
+test('USB replaces the last work, migrates old studio videos and preserves unrelated files on disk', async ({page}) => {
+  await page.addInitScript(() => {
+    window.showDirectoryPicker = async () => (await navigator.storage.getDirectory()).getDirectoryHandle('BAG', { create:true });
+  });
+  await page.goto('/badge/');
+  await page.locator('#preset-tab').click();
+  await page.locator('#usb-save').click();
+  await expect(page.locator('#status')).toContainText('저장 완료');
+  await page.evaluate(async () => {
+    const bag = await window.showDirectoryPicker();
+    const original = await (await bag.getFileHandle('MOAKIT.AVI')).getFile();
+    window.firstVideo = new Uint8Array(await original.arrayBuffer());
+    for (const [name,data] of [['MDECAF01.AVI',firstVideo], ['M1111111.AVI','personal media'], ['PHOTO.AVI','other']]) {
+      const handle = await bag.getFileHandle(name, {create:true});
+      const writer = await handle.createWritable(); await writer.write(data); await writer.close();
+    }
+  });
+  await page.getByRole('button', {name:'분홍 사선눈'}).click();
+  await page.locator('#usb-save').click();
+  await expect(page.locator('#status')).toContainText('이전 작품 1개');
+  const files = await page.evaluate(async () => {
+    const bag = await window.showDirectoryPicker(), names = [];
+    for await (const name of bag.keys()) names.push(name);
+    const latest = await (await bag.getFileHandle('MOAKIT.AVI')).getFile();
+    const bytes = new Uint8Array(await latest.arrayBuffer());
+    return { names:names.sort(), changed:bytes.length!==firstVideo.length || bytes.some((v,i)=>v!==firstVideo[i]) };
+  });
+  expect(files).toEqual({names:['M1111111.AVI','MOAKIT.AVI','PHOTO.AVI'],changed:true});
 });

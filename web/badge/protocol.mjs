@@ -1,11 +1,11 @@
 // E01 normal service and RCSP media transfer. See vendor/NOTICE.txt.
+import { artworkNames } from './artwork.mjs';
 export const u16 = (value) => [value >>> 8 & 255, value & 255];
 export const u32 = (value) => [value >>> 24, value >>> 16 & 255, value >>> 8 & 255, value & 255];
 export const read16 = (b, i) => b[i] * 256 + b[i + 1];
 const little16 = (b, i) => b[i] + b[i + 1] * 256;
 
-export function crc16(bytes) {
-  let crc = 0;
+export function crc16(bytes, crc = 0) {
   for (const value of bytes) {
     crc ^= value << 8;
     for (let bit = 0; bit < 8; bit++) {
@@ -92,7 +92,7 @@ function storageHandle(info) {
 export function mediaFileNames() {
   const value = crypto.getRandomValues(new Uint32Array(1))[0];
   const stem = 'M' + value.toString(16).padStart(8, '0').slice(-7).toUpperCase();
-  return { temporary: stem + '.TMP', final: stem + '.AVI' };
+  return { temporary: stem + '.TMP' };
 }
 
 // Track acknowledged requests as ranges: some badges re-read their header.
@@ -121,6 +121,11 @@ export async function sendFile(io, bytes, progress, names = mediaFileNames()) {
   }
 
   const handle = storageHandle(await exchange(0x07, [0xff,0,0,0,4]));
+  const occupied = new Set(await io.inspectGallery?.(handle));
+  const candidates = artworkNames.filter(name => !occupied.has(name));
+  // Some firmware asks again when a proposed filename exists. A retry of the
+  // same notification keeps its original response. Never overwrite a listed file.
+  if (!candidates.length) throw new Error('이전 작품 정리가 필요해요. USB로 키링의 BAG 폴더에 저장해 주세요.');
   await exchange(0x21, [0]);
   const capabilities = await exchange(0x27, [0,...handle,1]);
   const usesCRC = capabilities.at(-1) === 1;
@@ -132,21 +137,28 @@ export async function sendFile(io, bytes, progress, names = mediaFileNames()) {
   const writeData = io.writeData || ((data) => io.write(data));
   let covered = [];
   let coveredBytes = 0;
-  let named = false;
+  const proposed = new Map();
+  let finalName;
   let complete = false;
   for (;;) {
     const packet = await io.take((p) => p.request && [0x1d,0x20,0x1c,0x1e].includes(p.op));
     if (packet.op === 0x1e) throw new Error('배지가 전송을 중단했어요. 저장 공간을 확인해 주세요.');
     if (packet.op === 0x1c) {
       await io.write(response(packet.op, packet.seq));
-      if (packet.data[0] !== 0 || !named || !complete) throw new Error('배지가 그림 저장을 확인하지 않았어요.');
-      return;
+      if (packet.data[0] !== 0 || !finalName || !complete) throw new Error('배지가 그림 저장을 확인하지 않았어요.');
+      return finalName;
     }
     if (packet.op === 0x20) {
+      if (!complete) throw new Error('파일 전체를 보내기 전에 배지가 저장을 요청했어요. 이전 작품을 확인해 주세요.');
       io.onNaming?.();
-      const name = new TextEncoder().encode(names.final);
+      if (!proposed.has(packet.seq)) {
+        const candidate = candidates[proposed.size];
+        if (!candidate) throw new Error('키링이 새 작품의 파일 이름을 받을 수 없어요. USB로 BAG 폴더에 저장해 주세요.');
+        proposed.set(packet.seq, candidate);
+      }
+      finalName = proposed.get(packet.seq);
+      const name = new TextEncoder().encode(finalName);
       await io.write(response(packet.op, packet.seq, [...name, 0, 0]));
-      named = true;
       continue;
     }
     const request = packet.data;

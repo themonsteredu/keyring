@@ -4,6 +4,7 @@ import { createPayloadWriter, uploadExpression } from '../web/badge/bluetooth.mj
 import { command, frameReader, normalRequest, response, u16, u32, crc16 } from '../web/badge/protocol.mjs';
 
 import { BadgeAuth } from '../web/badge/vendor/jl-auth.mjs';
+import { buildMjpgAvi } from '../web/badge/vendor/avi-builder.mjs';
 
 class Channel extends EventTarget {
   constructor(confirmed = false) {
@@ -221,7 +222,7 @@ test('aborting an outstanding payload stops every later fragment', async () => {
 
 // A badge that negotiates 490-byte RCSP blocks, asks for byte ranges, then
 // requests the final filename. Each new link starts a new receiver and handshake.
-function transferringBadge(file, onPacket = () => {}) {
+function transferringBadge(file, onPacket = () => {}, gallery = { files:new Map() }) {
   const sessions = [];
   let receive;
   const peer = badge({ onWrite(op, notify) {
@@ -254,8 +255,11 @@ function transferringBadge(file, onPacket = () => {}) {
           if (packet.op === 0x20) {
             session.name = String.fromCharCode(...packet.data).split('\0')[0];
             onPacket('naming', session, sessions.length, peer.device);
-            if (peer.device.gatt.connected) notify(command(0x1c, 13, [0]));
-          } else if (packet.op === 0x1c) session.committed = true;
+            if (peer.device.gatt.connected) notify(command(0x1c, 13, [gallery.rejectSave ? 1 : 0]));
+          } else if (packet.op === 0x1c && !gallery.rejectSave) {
+            session.committed = true;
+            gallery.files.set(session.name, session.bytes.slice());
+          }
           continue;
         }
         if (packet.op === 6) {
@@ -270,6 +274,45 @@ function transferringBadge(file, onPacket = () => {}) {
           continue;
         }
         assert.ok(authenticated);
+        if (packet.op === 0x0c) {
+          const first = packet.data[2] * 256 + packet.data[3], count = packet.data[1];
+          const isRoot = packet.data[9] === 4;
+          const entries = isRoot ? ['BAG'] : [...gallery.files.keys()];
+          notify(response(packet.op, packet.seq));
+          const data = [];
+          for (const [i, name] of entries.slice(first - 1, first - 1 + count).entries()) {
+            const ascii = [...new TextEncoder().encode(name)];
+            data.push(isRoot ? 2 : 3, ...u32(first + i + 5), ...u16(first + i), ascii.length, ...ascii);
+          }
+          if (data.length) notify(command(1, 4, [0x0c, ...data], false));
+          notify(command(0x0d, 5, [first + count > entries.length ? 1 : 0]));
+          continue;
+        }
+        if (packet.op === 0x24) {
+          if (packet.data[0] === 0x81) { notify(response(0x24, packet.seq, [0x81])); continue; }
+          const name = String.fromCharCode(...packet.data.slice(10)), source = gallery.files.get(name);
+          if (!source) { notify(response(0x24, packet.seq, [])); continue; }
+          notify(response(0x24, packet.seq, [2, ...u32(source.length)]));
+          let checksum = 0;
+          for (let i = 0; i < Math.min(5800, source.length); i += 400) {
+            const part = source.subarray(i, i + 400);
+            checksum = crc16(part, checksum);
+            notify(command(1, 9, [0x24, ...u32(i), ...u16(checksum), ...part], false));
+          }
+          if (source.length <= 5800) notify(command(0x24, 10, [0x80, 0, 0, 0, 0]));
+          continue;
+        }
+        if (packet.op === 0x23) {
+          assert.ok(session.committed, 'the old file must survive until storage confirmation');
+          const name = String.fromCharCode(...packet.data.slice(1));
+          assert.notEqual(name, session.name);
+          if (gallery.rejectDelete) {
+            const rejected = response(0x23, packet.seq); rejected[7] = 1; notify(rejected);
+          } else {
+            assert.ok(gallery.files.delete(name)); notify(response(0x23, packet.seq));
+          }
+          continue;
+        }
         if (packet.op === 1) {
           const block = packet.data.slice(4);
           assert.equal(crc16(block), packet.data[2] * 256 + packet.data[3]);
@@ -343,4 +386,44 @@ test('a link lost during the final filename write never starts another upload', 
   await assert.rejects(uploadExpression(device, async () => file, () => {}, new AbortController().signal), /앨범/);
   assert.equal(sessions.length, 1);
   assert.ok(sessions[0].name.endsWith('.AVI'));
+});
+
+test('updates from two browsers replace old studio media and keep other gallery files', async () => {
+  const work = value => buildMjpgAvi([new Uint8Array(2500).fill(value)], { width:368, height:368, fps:8 });
+  const first = work(20), second = work(90), third = work(30);
+  const personal = new TextEncoder().encode('unrelated personal video');
+  const gallery = { files:new Map([['MABC1234.AVI', first], ['M0000001.AVI', personal], ['TRIP.AVI', personal]]) };
+  const upload = bytes => {
+    const {device} = transferringBadge(bytes, undefined, gallery);
+    return uploadExpression(device, () => bytes, () => {}, new AbortController().signal);
+  };
+  const a = await upload(second);
+  assert.equal(a.removed, 1);
+  assert.equal(a.cleanupIncomplete, false);
+  assert.ok(!gallery.files.has('MABC1234.AVI'));
+  assert.deepEqual(gallery.files.get(a.name), second);
+  const b = await upload(third);
+  assert.notEqual(b.name, a.name);
+  assert.equal(b.removed, 1);
+  assert.equal(b.cleanupIncomplete, false);
+  assert.deepEqual([...gallery.files.keys()].sort(), ['M0000001.AVI', 'TRIP.AVI', b.name].sort());
+  assert.deepEqual(gallery.files.get(b.name), third);
+});
+
+test('rejected new media keeps the old project; an interrupted cleanup is retried on the next send', async () => {
+  const bytes = buildMjpgAvi([new Uint8Array(2500)], { width:368, height:368 });
+  const gallery = { files:new Map([['MOAKIT.AVI', bytes]]), rejectSave:true };
+  const upload = () => uploadExpression(transferringBadge(bytes, undefined, gallery).device,
+    () => bytes, () => {}, new AbortController().signal);
+  await assert.rejects(upload(), /저장/);
+  assert.deepEqual([...gallery.files.keys()], ['MOAKIT.AVI']);
+  gallery.rejectSave = false;
+  gallery.rejectDelete = true;
+  const partial = await upload();
+  assert.equal(partial.cleanupIncomplete, true);
+  assert.deepEqual([...gallery.files.keys()], ['MOAKIT.AVI', partial.name]);
+  gallery.rejectDelete = false;
+  const recovered = await upload();
+  assert.equal(recovered.removed, 2);
+  assert.deepEqual([...gallery.files.keys()], [recovered.name]);
 });

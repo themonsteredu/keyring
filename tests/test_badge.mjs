@@ -58,7 +58,7 @@ test('send completes only after badge commits all image ranges with an AVI filen
   const sent=new Uint8Array(bytes.length);
   for(const [offset,...block] of device.blocks)sent.set(block,offset);
   assert.deepEqual(sent,bytes);
-  assert.match(device.names[0],/^M[0-9A-F]{7}\.AVI\x00\x00$/);
+  assert.equal(device.names[0], 'MOAKIT.AVI\0\0');
   assert.deepEqual(progress,[35,100,100]);
 });
 

@@ -30,6 +30,7 @@ test('USB export embeds actual speech even when the classroom preview is muted',
   const modelRequests = [];
   page.on('request', request => { if (request.url().includes('/clear-voice-v1/')) modelRequests.push(request.url()); });
   await page.addInitScript(() => {
+    window.showDirectoryPicker = undefined;
     window.showSaveFilePicker = async ({ suggestedName }) => {
       if (!navigator.userActivation.isActive) throw new Error('Expected a user gesture');
       const directory = await navigator.storage.getDirectory();
@@ -56,7 +57,7 @@ test('USB export embeds actual speech even when the classroom preview is muted',
     }
     return { name: file.name, streams: view.getUint32(avih + 24, true), frames: view.getUint32(avih + 16, true), audioPackets, peak };
   });
-  expect(file.name).toMatch(/^M[\dA-F]{7}\.AVI$/);
+  expect(file.name).toBe('MOAKIT.AVI');
   expect(file.streams).toBe(2);
   expect(file.audioPackets).toBe(file.frames);
   expect(modelRequests).toEqual([]);

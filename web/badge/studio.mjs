@@ -37,7 +37,8 @@ const loopSwitch = el('loop-code');
 player.setLoop(loopSwitch.checked);
 loopSwitch.addEventListener('change', () => player.setLoop(loopSwitch.checked));
 const capable = Boolean(window.isSecureContext && navigator.bluetooth?.requestDevice);
-const canSaveToDrive = window.isSecureContext && typeof window.showSaveFilePicker === 'function';
+const canSaveToDrive = window.isSecureContext &&
+  (typeof window.showDirectoryPicker === 'function' || typeof window.showSaveFilePicker === 'function');
 el('usb-save').hidden = !canSaveToDrive;
 const platform = navigator.userAgentData?.platform || navigator.platform || navigator.userAgent;
 el('usb-autoplay').hidden = !/Windows|^Win(32|64)/i.test(platform);
@@ -228,8 +229,14 @@ el('send').addEventListener('click',async()=>{
     const prepare = (size, signal) => encodeExpression(design, {
       ...size, jpegQuality: design.image ? 0.78 : 0.58
     }, signal, () => status(voiceLoadMessage));
-    const { byteLength, elapsedMs, retried } = await uploadExpression(device, prepare, showStage, controller.signal);
-    status('전송 완료! ' + (retried ? '재연결 후 ' : '') + '파일 전송 ' + (elapsedMs / 1000).toFixed(1) + '초 · ' + Math.round(byteLength / 1000) + ' KB');
+    const { byteLength, elapsedMs, retried, removed, cleanupIncomplete, galleryUnavailable } =
+      await uploadExpression(device, prepare, showStage, controller.signal);
+    const summary = '전송 완료! ' + (retried ? '재연결 후 ' : '') + '파일 전송 ' +
+      (elapsedMs / 1000).toFixed(1) + '초 · ' + Math.round(byteLength / 1000) + ' KB';
+    const cleanup = removed ? ' · 이전 작품 ' + removed + '개 정리' : '';
+    const help = cleanupIncomplete ? ' 이전 작품 정리를 마치지 못했어요. USB로 BAG 폴더에 저장해 주세요.' :
+      galleryUnavailable ? ' 예전 작품이 남아 있으면 USB로 BAG 폴더에 한 번 저장해 주세요.' : '';
+    status(summary + cleanup + help);
   } catch(err) {
     let message=err.message;
     if (err.name==='NotFoundError') message=el('cancel').hidden?'배지를 선택하지 않았어요. E01을 켜고 다시 눌러 주세요.':'이 기기에서 E01의 그림 전송 기능을 찾지 못했어요.';
@@ -252,9 +259,15 @@ el('usb-save').addEventListener('click', async () => {
   el('progress').hidden = true;
   enable();
   try {
-    status('저장 창에서 내 PC → 키링의 USB 드라이브 → BAG 폴더를 열고 저장을 눌러 주세요.');
-    const name = await saveExpressionToDrive(design, controller.signal, showStage);
-    status(name + ' 저장 완료. 키링 드라이브를 안전하게 꺼낸 뒤 키링 화면에서 재생을 확인해 주세요.');
+    status('키링 USB 드라이브의 BAG 폴더를 선택해 주세요.');
+    const { name, removed, cleanupIncomplete, filePickerOnly } =
+      await saveExpressionToDrive(design, controller.signal, showStage);
+    let result = name + ' 저장 완료. ';
+    if (removed) result += '이전 작품 ' + removed + '개를 정리했어요. ';
+    if (cleanupIncomplete) result += '이전 작품이 일부 남아 있어요. 같은 BAG 폴더에 다시 저장해 주세요.';
+    else if (filePickerOnly) result += '다음에도 같은 파일에 덮어써 주세요. 예전 파일 정리에는 BAG 폴더 선택이 필요해요.';
+    else result += '키링 드라이브를 안전하게 꺼낸 뒤 재생해 보세요.';
+    status(result);
   } catch (err) {
     if (err.name === 'AbortError') status('USB 저장을 취소했어요.');
     else if (err.name === 'NotAllowedError' || err.name === 'SecurityError') {

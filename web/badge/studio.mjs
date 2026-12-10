@@ -7,6 +7,8 @@ import { createPlayer } from './player.mjs';
 import { feelings } from './sequence.mjs';
 import { createRecorder } from './recorder.mjs';
 import { voiceLoadMessage } from './voice.mjs';
+import { createWeatherPanel } from './city-weather.mjs';
+import { artworkNames } from './artwork.mjs';
 
 const el = (id) => document.getElementById(id);
 const oldMoods = Object.fromEntries(Object.entries(feelings).map(([key, value]) => [key, value.label]));
@@ -16,7 +18,8 @@ const eye = el('eyes');
 if (Array.from(eye.options).some((o)=>o.value===q.get('eye'))) eye.value=q.get('eye');
 const getMoods = () => eye.value === 'glow' ? newMoods : oldMoods;
 let mood = Object.hasOwn(getMoods(),q.get('mood')) ? q.get('mood') : Object.keys(getMoods())[0];
-let atlas = null, image = null, mode = q.has('eye') || q.has('mood') ? 'preset' : 'code', operation = null, loadId = 0, loading = false;
+let mode = q.get('tab') === 'weather' ? 'weather' : q.has('eye') || q.has('mood') ? 'preset' : 'code';
+let atlas = null, image = null, operation = null, loadId = 0, loading = false;
 let origin = performance.now(), lastPhase = -1;
 let editor, recorder, micBusy = false, idleEmotion = 'happy', keepLastFrame = false;
 const player = createPlayer({
@@ -60,15 +63,24 @@ function stopCode() {
 }
 function selection() {
   if (mode === 'code') return { program: editor.read(), voice: el('speech-style').value };
+  if (mode === 'weather') {
+    if (!weather.value || Date.now()/1000 - weather.value.time > 3600) {
+      weather.open();
+      throw new Error('지금 날씨를 새로 받은 뒤 보내 주세요.');
+    }
+    return {weather:weather.value};
+  }
   return { eye:eye.value, emotion:mood, frames:atlas?.data[eye.value+':'+mood],
     image:mode==='photo'?image:null, zoom:Number(el('zoom').value), x:Number(el('shift-x').value), y:Number(el('shift-y').value) };
 }
 function enable() {
-  const ready = mode==='code' ? Boolean(editor) : mode==='photo' ? Boolean(image) : eye.value==='glow' || Boolean(selection().frames);
+  const ready = mode === 'weather' ? Boolean(weather.value) :
+    mode==='code' ? Boolean(editor) : mode==='photo' ? Boolean(image) : eye.value==='glow' || Boolean(selection().frames);
   el('send').disabled = !capable || !ready || loading || micBusy || Boolean(operation);
   el('usb-save').disabled = !canSaveToDrive || !ready || loading || micBusy || Boolean(operation);
   el('run-code').disabled = !editor || micBusy || Boolean(operation);
   el('code-panel').inert = Boolean(operation);
+  el('weather-download').disabled = mode !== 'weather' || !ready || Boolean(operation);
 }
 function display(force=false) {
   if (mode === 'code') {
@@ -77,6 +89,14 @@ function display(force=false) {
       if (force || frame !== lastPhase) drawSequenceFrame(el('face'), { emotion: idleEmotion }, frame);
       lastPhase = frame;
     }
+    return;
+  }
+  if (mode === 'weather') {
+    const phase = Math.floor((performance.now()-origin)*glowFps/1000)%glowFrames;
+    if (force || phase !== lastPhase) {
+      paint(el('face'), weather.value ? {weather:weather.value} : {eye:'glow',emotion:'square'}, phase);
+    }
+    lastPhase = phase;
     return;
   }
   const design = selection();
@@ -90,6 +110,11 @@ function display(force=false) {
   lastPhase=phase;
 }
 function previewTitle() {
+  if (mode === 'weather') {
+    const current = weather.value;
+    el('caption').textContent = current ? [current.city, current.label, current.temperature].join(' · ') : '도시 날씨';
+    return;
+  }
   el('caption').textContent=mode==='code' ? feelings[idleEmotion].label : mode==='photo' ? '내 그림·사진' : getMoods()[mood];
 }
 function controlsChanged() {
@@ -98,7 +123,8 @@ function controlsChanged() {
   const connectHint = canSaveToDrive
     ? 'USB로 연결했다면 ‘USB 드라이브에 저장’을 누르고 키링의 BAG 폴더를 선택해 주세요.'
     : '키링에서 블루투스 연결 화면을 열고 보내 주세요.';
-  status(mode==='photo' && !image?'먼저 사진이나 그림을 골라 주세요.':connectHint);
+  if (mode === 'weather' && !weather.value) status('날씨를 받아 오면 키링에 보낼 수 있어요.');
+  else status(mode==='photo' && !image?'먼저 사진이나 그림을 골라 주세요.':connectHint);
   previewTitle(); display(true); enable();
 }
 function moodButtons() {
@@ -122,7 +148,8 @@ eye.addEventListener('change',()=>{
   if (!Object.hasOwn(getMoods(),mood)) mood=Object.keys(getMoods())[0];
   moodButtons(); controlsChanged();
 });
-const tabs = ['code','preset','photo'];
+const weather = createWeatherPanel(() => { if (mode === 'weather' && !operation) controlsChanged(); });
+const tabs = ['code','preset','photo','weather'];
 function selectTab(tab) {
   stopCode();
   if (mode !== tab) { recorder?.cancel(); el('mic-panel').open = false; }
@@ -145,6 +172,7 @@ function selectTab(tab) {
     }
     editor?.resize();
   }
+  if (mode === 'weather') weather.open();
   controlsChanged();
 }
 for (const tab of tabs) el(tab+'-tab').addEventListener('click', () => selectTab(tab));
@@ -214,6 +242,30 @@ function showStage(label, percent) {
   if (percent!==undefined) el('progress').value=percent;
   status(label+(percent===undefined?'…':' · '+percent+'%'));
 }
+el('weather-download').addEventListener('click', async () => {
+  if (mode !== 'weather' || operation || el('weather-download').disabled) return;
+  let design;
+  try { design = selection(); } catch (error) { status(error.message, true); return; }
+  const controller = new AbortController();
+  operation = controller;
+  el('controls').disabled = true;
+  enable();
+  try {
+    status('날씨 표정을 키링용 영상으로 만드는 중이에요.');
+    const bytes = await encodeExpression(design, {width:368, height:368}, controller.signal);
+    controller.signal.throwIfAborted();
+    const url = URL.createObjectURL(new Blob([bytes], {type:'video/x-msvideo'}));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = artworkNames[0];
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+    status(design.weather.city + ' 날씨 영상 다운로드를 시작했어요. 파일 이름은 ' + link.download + '예요.');
+  } catch (error) { status(error.message, true); }
+  finally { operation = null; el('controls').disabled = false; enable(); }
+});
 el('send').addEventListener('click',async()=>{
   if (operation || el('send').disabled) return;
   let design;
@@ -294,6 +346,7 @@ recorder = createRecorder({
 });
 window.addEventListener('pagehide',()=>{ stopCode(); recorder.cancel(); operation?.abort(new Error('배지 연결을 종료했어요.')); });
 document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && mode === 'weather' && !operation) weather.open();
   if (document.hidden) recorder.cancel();
   if (document.hidden && player.active) { stopCode(); previewTitle(); codeStatus('실행을 멈췄어요.'); }
 });

@@ -1,5 +1,7 @@
 import { feelings, speechExample, spokenText, textLimit } from './sequence.mjs';
 
+import { greeting } from './phrases.mjs';
+
 const category = (name, colour, types) => ({
   kind: 'category', name, colour,
   contents: types.map((type) => ({ kind: 'block', type: 'badge_' + type }))
@@ -21,7 +23,7 @@ export function createBadgeEditor(element, onEdit) {
       options: Object.entries(feelings).map(([value, mood]) => [mood.label, value]) }], colour: '#525eb4', ...chain },
     { type: 'badge_sayMood', message0: '표정에 어울리는 말 하기', colour: '#914e99',
       tooltip: '바로 앞에서 고른 표정에 맞는 대사를 읽어요.', ...chain },
-    { type: 'badge_say', message0: '%1 말하기', args0: [{ type: 'field_input', name: 'TEXT', text: '만나서 반가워!' }],
+    { type: 'badge_say', message0: '%1 말하기', args0: [{ type: 'field_input', name: 'TEXT', text: greeting }],
       colour: '#914e99', tooltip: '글자 칸을 눌러 내가 읽고 싶은 문장을 써요. 한 블록에 ' + textLimit + '자까지 담을 수 있어요.', ...chain },
     { type: 'badge_wait', message0: '%1 초 기다리기', args0: [{ type: 'field_number', name: 'SECONDS', value: 1, min: .1, max: 30, precision: .1 }],
       colour: '#a86c25', ...chain },

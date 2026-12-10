@@ -87,6 +87,8 @@ Open-Meteo의 무료 API는 비상업적 사용 조건이 적용됩니다. 유�
 
 ## 개발·빌드·테스트
 
+원형 E01 웹앱은 행복 등 여섯 표정의 기본 대사를 바로 재생합니다. 로컬에서 학생이 직접 쓴 문장까지 맑은 목소리로 읽으려면 처음 한 번 `npm run prepare:badge-voice`를 실행하세요. 배포 빌드와 브라우저 테스트는 필요한 파일을 자동으로 준비합니다.
+
 클라우드 설치 스크립트는 Linux x86_64용입니다. 기본 도구로 Python 3.12 이상, Node.js 22 이상, C++ 컴파일러가 필요합니다. `tools/setup.sh`는 Arduino CLI **1.3.1**, ESP32 Arduino Core **3.3.7**, 고정 버전 라이브러리를 저장소 상위의 `.tooling`(이 환경에서는 `/workspace/.tooling`)에 준비하고 공식 배포 체크섬을 검증합니다. 웹 테스트 의존성은 `npm ci`로 설치합니다. Windows·macOS에서는 [Arduino IDE 안내](docs/hardware-and-upload.md)를 사용합니다.
 
 ```sh

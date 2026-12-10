@@ -95,14 +95,14 @@ async function jpeg(canvas) {
   return new Uint8Array(await blob.arrayBuffer());
 }
 
-export async function encodeExpression(design, { width, height }, signal) {
+export async function encodeExpression(design, { width, height }, signal, onVoiceLoad) {
   const canvas = document.createElement('canvas');
   canvas.width = width;
   canvas.height = height;
   const frames = [];
   const cache = new Map();
   if (design.program) {
-    const timeline = await makeSequence(design.program, { signal });
+    const timeline = await makeSequence(design.program, { signal, voice: design.voice, onVoiceLoad });
     for (const part of timeline.segments) {
       for (let i = 0; i < part.frames; i++) {
         signal?.throwIfAborted();

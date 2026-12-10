@@ -63,7 +63,9 @@ header nav a{font-size:.88rem;color:var(--muted);font-weight:550}
 .playbar{display:flex;align-items:center;gap:8px;margin-top:14px;flex-wrap:wrap}
 .playbar button{min-height:42px;padding:8px 17px;border:1px solid var(--line);border-radius:9px;background:#fff;color:var(--ink);font-weight:700}
 .playbar #run-code{color:white;background:var(--green);border-color:var(--green)}
-.playbar label{margin-left:auto;display:flex;gap:6px;align-items:center;color:var(--muted);font-size:.92rem}
+.playbar label{display:flex;gap:6px;align-items:center;color:var(--muted);font-size:.92rem}
+.playbar .style-choice{margin-right:auto}
+.playbar select{min-height:42px;max-width:100%;font:inherit;padding:6px 8px;color:var(--ink);border:1px solid var(--line);border-radius:8px;background:white}
 .playbar input{width:17px;height:17px;accent-color:var(--green)}
 #code-status{margin:9px 0 0;font-size:.9rem;color:var(--muted);line-height:1.45}
 #code-status[data-error=true]{color:#963823}

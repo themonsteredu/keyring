@@ -10,3 +10,4 @@ __pycache__/
 .vercel/
 .vercel
 .env*
+web/badge/clear-voice-v1/

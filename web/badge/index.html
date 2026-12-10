@@ -33,6 +33,10 @@
             <div class="playbar">
               <button type="button" id="run-code">▶ 실행</button>
               <button type="button" id="stop-code" disabled>멈추기</button>
+              <label for="speech-style" class="style-choice"><span class="sr-only">대사 목소리</span>
+                <select id="speech-style"><option value="clear">맑은 목소리 (AI)</option><option value="robot">로봇 목소리</option></select>
+              </label>
+              <label><input type="checkbox" id="loop-code" checked>연속 재생</label>
               <label><input type="checkbox" id="voice-on" checked>미리보기 소리</label>
             </div>
             <p id="code-status" role="status">말하기 블록의 흰색 글자 칸을 눌러 내 대사를 써 보세요.</p>

@@ -1,18 +1,12 @@
 import { glowFps } from './glow.mjs';
 import { audioRate, synthesize } from './voice.mjs';
 
-export const feelings = {
-  happy:   { label: '행복', phrase: '오늘 기분이 좋아!' },
-  excited: { label: '신남', phrase: '우와, 신난다!' },
-  sleepy:  { label: '졸림', phrase: '하암, 졸려.' },
-  sad:     { label: '슬픔', phrase: '조금 속상해. 안아 줄래?' },
-  angry:   { label: '화남', phrase: '나 지금 조금 화났어.' },
-  love:    { label: '사랑', phrase: '네가 정말 좋아!' }
-};
+import { feelings, greeting } from './phrases.mjs';
+export { feelings } from './phrases.mjs';
 export const speechExample = [
   { type: 'emotion', value: 'happy' }, { type: 'sayMood' },
   { type: 'wait', seconds: 0.5 }, { type: 'emotion', value: 'love' },
-  { type: 'say', text: '만나서 반가워!' }
+  { type: 'say', text: greeting }
 ];
 export const samplesPerFrame = audioRate / glowFps;
 export const textLimit = 48;
@@ -26,7 +20,7 @@ export function spokenText(input) {
 
 // Each segment has one face and (optionally) exactly one line of speech.
 // Sample and video boundaries are aligned, so preview and export share a clock.
-export async function makeSequence(blocks, { speak = synthesize, signal } = {}) {
+export async function makeSequence(blocks, { speak = synthesize, signal, voice = 'clear', onVoiceLoad } = {}) {
   const segments = [];
   let emotion = 'happy';
   let totalFrames = 0;
@@ -61,7 +55,7 @@ export async function makeSequence(blocks, { speak = synthesize, signal } = {}) 
             if (!(audio instanceof Int16Array) || !audio.length) throw new Error('재생할 녹음을 골라 주세요.');
           } else {
             text = block.type === 'sayMood' ? feelings[emotion].phrase : spokenText(block.text);
-            audio = await speak(text);
+            audio = await speak(text, { voice, onVoiceLoad });
           }
           signal?.throwIfAborted();
           if (!audio?.length) throw new Error('목소리를 만들지 못했어요. 문장을 다시 확인해 주세요.');

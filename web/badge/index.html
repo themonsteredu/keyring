@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#f7f7f2">
+  <title>내 표정 키링 · 키링 스튜디오</title>
+  <link rel="stylesheet" href="/badge/studio.css">
+  <script type="module" src="/badge/studio.mjs"></script>
+</head>
+<body>
+  <header><a href="/">키링 스튜디오</a><span>원형 배지 E01</span></header>
+  <main>
+    <h1>내 표정 키링</h1>
+    <div class="layout">
+      <section class="preview" aria-label="원형 배지 미리보기">
+        <div class="preview-label">미리보기</div>
+        <div class="bezel"><canvas id="face" width="368" height="368" aria-label="키링에 표시할 그림"></canvas></div>
+        <p id="caption">하늘색 눈과 분홍 눈</p>
+      </section>
+      <section class="editor" aria-label="표정 만들기">
+        <fieldset id="controls">
+          <legend>키링에 담을 그림</legend>
+          <div class="tabs" role="group" aria-label="그림 종류">
+            <button type="button" id="preset-tab" aria-pressed="true">움직이는 표정</button>
+            <button type="button" id="photo-tab" aria-pressed="false">내 그림·사진</button>
+          </div>
+          <div id="preset-panel">
+            <div id="moods" role="group" aria-label="표정"></div>
+            <label class="eyes">눈 모양<select id="eyes"><option value="glow">빛나는 로봇 눈</option><option value="rabbit">말랑눈</option><option value="cat">초롱눈</option><option value="bear">웃음눈</option><option value="turtle">콩알눈</option><option value="monster">네모눈</option></select></label>
+          </div>
+          <div id="photo-panel" hidden>
+            <label class="file" for="picture">그림·사진 선택<input type="file" id="picture" accept="image/*"></label>
+            <p>앨범의 사진이나 직접 그린 그림 한 장을 담아요.</p>
+            <div id="crop" hidden>
+              <label>크기<input id="zoom" type="range" min="1" max="2.5" step=".05" value="1"></label>
+              <label>가로 위치<input id="shift-x" type="range" min="0" max="1" step=".01" value=".5"></label>
+              <label>세로 위치<input id="shift-y" type="range" min="0" max="1" step=".01" value=".5"></label>
+            </div>
+          </div>
+        </fieldset>
+        <p id="platform" hidden></p>
+        <div class="actions">
+          <button type="button" class="send" id="send" disabled>내 키링에 보내기</button>
+          <button type="button" class="cancel" id="cancel" hidden>취소</button>
+        </div>
+        <progress id="progress" value="0" max="100" hidden aria-label="배지 전송 진행률"></progress>
+        <p class="status" id="status" role="status" aria-live="polite">표정을 준비하고 있어요.</p>
+      </section>
+    </div>
+  </main>
+</body>
+</html>

@@ -15,7 +15,7 @@ done
 "${CXX:-g++}" -std=c++11 -Wall -Wextra -Werror -O0 \
   -I"$tooling/sketchbook/libraries/ArduinoJson/src" \
   tools/trace_program.cpp -o .build/native/trace_program
-node --test tests/test_weather.mjs tests/test_weather_renderer.mjs tests/test_program.mjs tests/test_program_parity.mjs
+node --test tests/test_badge.mjs tests/test_weather.mjs tests/test_weather_renderer.mjs tests/test_program.mjs tests/test_program_parity.mjs
 node tools/vendor_blockly.mjs --check
 python3 tools/generate_sprites.py --check
 python3 tools/generate_weather_glyphs.py --check

@@ -1,0 +1,141 @@
+import { chooseBadge, uploadExpression } from './bluetooth.mjs';
+import { encodeExpression, paint, phases } from './media.mjs';
+import { glowFrames, glowFps } from './glow.mjs';
+
+const el = (id) => document.getElementById(id);
+const oldMoods = { happy:'행복', excited:'신남', sleepy:'졸림', sad:'슬픔', angry:'화남', love:'사랑' };
+const newMoods = { loop:'두 표정 이어 보기', square:'하늘색 네모눈', sharp:'분홍 사선눈' };
+const q = new URLSearchParams(location.search);
+const eye = el('eyes');
+if (Array.from(eye.options).some((o)=>o.value===q.get('eye'))) eye.value=q.get('eye');
+const getMoods = () => eye.value === 'glow' ? newMoods : oldMoods;
+let mood = Object.hasOwn(getMoods(),q.get('mood')) ? q.get('mood') : Object.keys(getMoods())[0];
+let atlas = null, image = null, mode = 'preset', operation = null, loadId = 0, loading = false;
+let origin = performance.now(), lastPhase = -1;
+const capable = Boolean(window.isSecureContext && navigator.bluetooth?.requestDevice);
+const apple = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+
+function status(message, error=false) {
+  el('status').textContent = message;
+  el('status').dataset.error = String(error);
+}
+function selection() {
+  return { eye:eye.value, emotion:mood, frames:atlas?.data[eye.value+':'+mood],
+    image:mode==='photo'?image:null, zoom:Number(el('zoom').value), x:Number(el('shift-x').value), y:Number(el('shift-y').value) };
+}
+function enable() {
+  const ready = mode==='photo' ? Boolean(image) : eye.value==='glow' || Boolean(selection().frames);
+  el('send').disabled = !capable || !ready || loading || Boolean(operation);
+}
+function display(force=false) {
+  const design = selection();
+  if (mode==='photo' && !image || mode==='preset' && eye.value!=='glow' && !design.frames) {
+    const canvas=el('face'), c=canvas.getContext('2d'); c.fillStyle='#121716'; c.fillRect(0,0,canvas.width,canvas.height);
+    return;
+  }
+  const elapsed = (performance.now() - origin) / 1000;
+  const phase = mode==='photo' ? 0 : eye.value==='glow' ? Math.floor(elapsed*glowFps)%glowFrames : phases[Math.floor(elapsed*3)%phases.length];
+  if (force || phase!==lastPhase) paint(el('face'),design,phase);
+  lastPhase=phase;
+}
+function previewTitle() {
+  el('caption').textContent=mode==='photo' ? '내 그림·사진' : getMoods()[mood];
+}
+function controlsChanged() {
+  origin=performance.now(); lastPhase=-1;
+  el('progress').hidden=true;
+  status(mode==='photo' && !image?'먼저 사진이나 그림을 골라 주세요.':'배지를 켜고 전송 버튼을 눌러 주세요.');
+  previewTitle(); display(true); enable();
+}
+function moodButtons() {
+  const container=el('moods');
+  container.replaceChildren();
+  for (const [key,label] of Object.entries(getMoods())) {
+    const b=document.createElement('button'); b.type='button'; b.setAttribute('aria-pressed',String(key===mood));
+    const thumb=document.createElement('canvas'); thumb.width=76;thumb.height=52;thumb.setAttribute('aria-hidden','true');
+    const d={eye:eye.value,emotion:key,frames:atlas?.data[eye.value+':'+key]};
+    if (d.eye==='glow'||d.frames) paint(thumb,d,key==='loop'?15:0);
+    b.append(thumb,document.createTextNode(label));
+    b.addEventListener('click',()=>{
+      mood=key;
+      for (const item of container.children) item.setAttribute('aria-pressed',String(item===b));
+      controlsChanged();
+    });
+    container.append(b);
+  }
+}
+eye.addEventListener('change',()=>{
+  if (!Object.hasOwn(getMoods(),mood)) mood=Object.keys(getMoods())[0];
+  moodButtons(); controlsChanged();
+});
+for (const tab of ['preset','photo']) {
+  el(tab+'-tab').addEventListener('click',()=>{
+    mode=tab;
+    for (const name of ['preset','photo']) {
+      el(name+'-panel').hidden=name!==tab;
+      el(name+'-tab').setAttribute('aria-pressed',String(name===tab));
+    }
+    controlsChanged();
+  });
+}
+el('picture').addEventListener('change',async(event)=>{
+  const file=event.target.files[0];
+  if (!file) return;
+  const thisLoad=++loadId;
+  image=null;loading=true;el('crop').hidden=true;enable();display(true);
+  try {
+    if (file.size>25*1024*1024) throw new Error('25MB보다 작은 그림을 골라 주세요.');
+    const url=await new Promise((resolve,reject)=>{
+      const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=()=>reject(new Error('그림을 읽지 못했어요.'));reader.readAsDataURL(file);
+    });
+    const next=new Image();
+    await new Promise((resolve,reject)=>{
+      next.onload=resolve;next.onerror=()=>reject(new Error('이 그림을 열 수 없어요. JPG 또는 PNG로 다시 골라 주세요.'));next.src=url;
+    });
+    if (thisLoad!==loadId) return;
+    image=next;el('zoom').value=1;el('shift-x').value=.5;el('shift-y').value=.5;
+    el('crop').hidden=false;controlsChanged();
+  } catch(err) { if(thisLoad===loadId) status(err.message,true); }
+  finally { if(thisLoad===loadId) { loading=false;enable(); } }
+});
+for (const id of ['zoom','shift-x','shift-y']) el(id).addEventListener('input',()=>{ display(true); });
+if (!capable) {
+  const message=el('platform');message.hidden=false;
+  if (apple) {
+    const link=document.createElement('a');link.href='https://apps.apple.com/kr/app/bluefy-web-ble-browser/id1492822055';link.textContent='Bluefy';
+    message.append('아이폰·아이패드는 ',link,'에서 이 수업 주소를 열면 배지를 연결할 수 있어요.');
+  } else message.textContent=window.isSecureContext?'블루투스가 있는 기기의 Chrome 또는 Edge에서 수업 주소를 열어 주세요.':'배지에 연결하려면 HTTPS 수업 주소를 열어 주세요.';
+}
+
+function showStage(label, percent) {
+  el('progress').hidden=percent===undefined;
+  if (percent!==undefined) el('progress').value=percent;
+  status(label+(percent===undefined?'…':' · '+percent+'%'));
+}
+el('send').addEventListener('click',async()=>{
+  if (operation || el('send').disabled) return;
+  const design=selection();
+  const controller=new AbortController();operation=controller;
+  el('controls').disabled=true;el('cancel').hidden=true;enable();
+  try {
+    showStage('목록에서 내 E01을 선택해 주세요');
+    const device=await chooseBadge();
+    el('cancel').hidden=false;
+    await uploadExpression(device,(size)=>encodeExpression(design,size),showStage,controller.signal);
+    status('전송 완료! E01 화면에서 내 표정을 확인해 보세요.');
+  } catch(err) {
+    let message=err.message;
+    if (err.name==='NotFoundError') message=el('cancel').hidden?'배지를 선택하지 않았어요. E01을 켜고 다시 눌러 주세요.':'이 기기에서 E01의 그림 전송 기능을 찾지 못했어요.';
+    else if (err.name==='NetworkError'||err.name==='NotSupportedError') message='배지 연결을 확인해 주세요. 배지를 깨우고 다른 앱의 연결을 끈 뒤 다시 보내 주세요.';
+    status(message||'전송을 마치지 못했어요. 다시 보내 주세요.',true);
+  } finally {
+    operation=null;el('controls').disabled=false;el('cancel').hidden=true;el('progress').hidden=true;enable();
+  }
+});
+el('cancel').addEventListener('click',()=>operation?.abort(new Error('전송을 취소했어요.')));
+window.addEventListener('pagehide',()=>operation?.abort(new Error('배지 연결을 종료했어요.')));
+moodButtons(); controlsChanged();
+setInterval(()=>{if(!document.hidden)display();},75);
+fetch('/sprites.json').then((r)=>{if(!r.ok)throw new Error();return r.json();}).then((data)=>{
+  atlas=data;moodButtons();display(true);enable();
+}).catch(()=>{if(eye.value!=='glow'&&mode==='preset')status('기존 표정을 불러오지 못했어요. 빛나는 로봇 눈은 바로 사용할 수 있어요.',true);});

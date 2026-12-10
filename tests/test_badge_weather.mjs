@@ -1,0 +1,26 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { getCityWeather, featuredCities } from '../web/badge/city-weather.mjs';
+
+test('current conditions select day, night and each weather expression', async t => {
+  const point = {time:Math.floor(Date.now()/1000), temperature_2m:-1.4, weather_code:0, is_day:1};
+  t.mock.method(globalThis, 'fetch', async url => {
+    const params = new URL(url).searchParams;
+    assert.equal(params.get('latitude'), String(featuredCities[0].latitude));
+    assert.equal(params.get('current'), 'temperature_2m,weather_code,is_day');
+    return Response.json({current:point, current_units:{temperature_2m:'°C'}, timezone:'Asia/Seoul'});
+  });
+  for (const [code, day, kind] of [[0,1,'sun'],[0,0,'moon'],[1,0,'moon'],[2,0,'partly'],[3,1,'cloud'],
+    [48,1,'fog'],[53,1,'rain'],[65,0,'rain'],[81,1,'rain'],[86,0,'snow'],[95,1,'storm'],[97,0,'storm'],[99,1,'storm']]) {
+    Object.assign(point,{weather_code:code,is_day:day});
+    const weather = await getCityWeather(featuredCities[0], new AbortController().signal);
+    assert.equal(weather.kind,kind);
+    assert.equal(weather.isDay,Boolean(day));
+    assert.equal(weather.temperature,'-1.4°C');
+  }
+  point.time -= 4*3600;
+  await assert.rejects(getCityWeather(featuredCities[0],new AbortController().signal), /현재 시각/);
+  point.time += 4*3600;
+  point.temperature_2m = null;
+  await assert.rejects(getCityWeather(featuredCities[0],new AbortController().signal), /현재 날씨/);
+});

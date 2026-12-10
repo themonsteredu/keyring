@@ -6,7 +6,7 @@ const ease = (n) => { const v = Math.max(0,Math.min(1,n)); return v*v*(3-2*v); }
 const mix = (a,b,k) => a.map((n,i) => Math.round(n+(b[i]-n)*k));
 const rgb = (v) => 'rgb(' + v.join(',') + ')';
 
-export function drawGlow(canvas, mode, index) {
+export function drawGlow(canvas, mode, index, palette) {
   const ctx = canvas.getContext('2d', { alpha:false });
   const w = canvas.width, h = canvas.height;
   ctx.save();
@@ -21,8 +21,8 @@ export function drawGlow(canvas, mode, index) {
   const gaze = 2.05 * Math.sin(t*Math.PI*2);
   const opacity = 0.68 + 0.32*Math.sin(t*Math.PI*4+.8);
   const accents = { excited:'#5ff0c3', sleepy:'#a493fc', sad:'#779fff' };
-  const glow = accents[mode] || rgb(mix([39,204,244],[235,44,164],pink));
-  const core = rgb(mix([229,252,254],[255,231,248],pink));
+  const glow = palette?.glow || accents[mode] || rgb(mix([39,204,244],[235,44,164],pink));
+  const core = palette?.core || rgb(mix([229,252,254],[255,231,248],pink));
   const topOuter = mode==='sad' ? -5 : -14.5 - pink*1.4;
   const topInner = -14.5 + pink*11.0;
   const radius = 5.7 - pink*3.0;

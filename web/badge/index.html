@@ -27,6 +27,7 @@
             <button type="button" id="code-tab" aria-pressed="true">블록 코딩</button>
             <button type="button" id="preset-tab" aria-pressed="false">움직이는 표정</button>
             <button type="button" id="photo-tab" aria-pressed="false">내 그림·사진</button>
+            <button type="button" id="weather-tab" aria-pressed="false">도시 날씨</button>
           </div>
           <div id="code-panel">
             <div id="badge-workspace" aria-label="표정과 말하기 블록 편집기"></div>
@@ -70,6 +71,27 @@
               <label>가로 위치<input id="shift-x" type="range" min="0" max="1" step=".01" value=".5"></label>
               <label>세로 위치<input id="shift-y" type="range" min="0" max="1" step=".01" value=".5"></label>
             </div>
+          </div>
+          <div id="weather-panel" hidden>
+            <label for="weather-city">날씨를 담을 도시</label>
+            <div class="weather-row">
+              <select id="weather-city"></select>
+              <button type="button" id="weather-update">날씨 새로 받기</button>
+            </div>
+            <p id="weather-report" role="status"></p>
+            <details id="city-search">
+              <summary>다른 도시 찾기</summary>
+              <div class="weather-row">
+                <label class="sr-only" for="city-query">검색할 도시 이름</label>
+                <input type="search" id="city-query" placeholder="예) 강릉, 파리" autocomplete="off" maxlength="80">
+                <button type="button" id="find-city" disabled>검색</button>
+              </div>
+              <p id="city-search-status" role="status"></p>
+              <div id="city-results"></div>
+            </details>
+            <p class="weather-help">키링에는 받아 온 시각의 날씨가 담겨요. 날씨가 바뀌면 새로 받아 보내 주세요.</p>
+            <button type="button" id="weather-download" disabled>날씨 영상 다운로드</button>
+            <p class="weather-credit">날씨 <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Open-Meteo</a> · 지명 <a href="https://www.geonames.org/" target="_blank" rel="noopener noreferrer">GeoNames</a> · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a></p>
           </div>
         </fieldset>
         <p id="platform" hidden></p>

@@ -1,4 +1,5 @@
 import { drawGlow, glowFrames, glowFps } from './glow.mjs';
+import { drawWeatherFace } from './weather-face.mjs';
 import { buildMjpgAvi } from './vendor/avi-builder.mjs';
 import { makeSequence } from './sequence.mjs';
 import { audioRate } from './voice.mjs';
@@ -29,6 +30,7 @@ function sprite(encoded, emotion) {
 }
 
 export function paint(canvas, design, phase = 0) {
+  if (design.weather) return drawWeatherFace(canvas, design.weather, phase);
   if (!design.image && design.eye === 'glow') return drawGlow(canvas, design.emotion, phase);
   const ctx = canvas.getContext('2d', { alpha: false });
   const w = canvas.width;
@@ -117,16 +119,16 @@ export async function encodeExpression(design, { width, height, jpegQuality = 0.
     }
     return buildMjpgAvi(frames, { width, height, fps: glowFps, audio: timeline.audio, sampleRate: audioRate });
   }
-  const glow = !design.image && design.eye === 'glow';
-  const sequence = design.image ? [0,0,0] : glow ? Array.from({length:glowFrames}, (_,i)=>i) : phases;
+  const animatedFace = design.weather || (!design.image && design.eye === 'glow');
+  const sequence = design.image ? [0,0,0] : animatedFace ? Array.from({length:glowFrames}, (_,i)=>i) : phases;
   for (const phase of sequence) {
     signal?.throwIfAborted();
-    const key = design.image ? 'photo' : glow ? phase : design.frames[phase];
+    const key = design.image ? 'photo' : animatedFace ? phase : design.frames[phase];
     if (!cache.has(key)) {
       paint(canvas, design, phase);
       cache.set(key, await jpeg(canvas, jpegQuality));
     }
     frames.push(cache.get(key));
   }
-  return buildMjpgAvi(frames, { width, height, fps: glow ? glowFps : 3 });
+  return buildMjpgAvi(frames, { width, height, fps: animatedFace ? glowFps : 3 });
 }

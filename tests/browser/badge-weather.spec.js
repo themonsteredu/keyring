@@ -1,0 +1,89 @@
+const { test, expect } = require('@playwright/test');
+const fs = require('node:fs/promises');
+
+const forecast = 'https://api.open-meteo.com/v1/forecast?**';
+const places = 'https://geocoding-api.open-meteo.com/v1/search?**';
+function current(code = 61, temperature = 7.5, day = 1, timezone = 'Asia/Seoul') {
+  return {current:{temperature_2m:temperature, weather_code:code, is_day:day, time:Math.floor(Date.now()/1000/900)*900},
+    current_units:{temperature_2m:'°C'}, timezone};
+}
+
+test('a city weather face downloads as the same animated video written to the badge folder', async ({page}) => {
+  await page.addInitScript(() => {
+    window.showDirectoryPicker = async () => (await navigator.storage.getDirectory()).getDirectoryHandle('BAG',{create:true});
+  });
+  await page.route(forecast, route => route.fulfill({json:current()}));
+  await page.goto('/badge/');
+  await page.getByRole('button',{name:'도시 날씨'}).click();
+  await expect(page.locator('#caption')).toHaveText('광주광역시 · 비 · 7.5°C');
+  await expect(page.locator('#weather-report')).toContainText('현지 시각');
+  await page.locator('#usb-save').click();
+  await expect(page.locator('#status')).toContainText('저장 완료');
+  const saved = await page.evaluate(async () => {
+    const bag = await window.showDirectoryPicker();
+    const file = await (await bag.getFileHandle('MOAKIT.AVI')).getFile();
+    const buffer = await file.arrayBuffer();
+    return Array.from(new Uint8Array(buffer));
+  });
+  const video = Buffer.from(saved), header = video.indexOf('avih') + 8;
+  expect([0,16,32,36].map(i => video.readUInt32LE(header+i))).toEqual([125000,32,368,368]);
+  const index = video.lastIndexOf('idx1') + 8, movi = video.indexOf('movi');
+  function jpeg(frame) {
+    const pos = movi + video.readUInt32LE(index + 16*frame + 8) + 8;
+    return video.subarray(pos,pos + video.readUInt32LE(index + 16*frame + 12));
+  }
+  expect(jpeg(0).subarray(0,2)).toEqual(Buffer.from([255,216]));
+  expect(jpeg(0).equals(jpeg(8))).toBe(false);
+  const downloading = page.waitForEvent('download');
+  await page.locator('#weather-download').click();
+  const download = await downloading;
+  expect(download.suggestedFilename()).toBe('MOAKIT.AVI');
+  expect((await fs.readFile(await download.path())).equals(video)).toBe(true);
+});
+
+test('city lookup distinguishes results and stamps the selected city in its local time', async ({page}) => {
+  const night = current(0,-2.5,0,'America/Toronto');
+  await page.route(forecast, route => {
+    const latitude = new URL(route.request().url()).searchParams.get('latitude');
+    return route.fulfill({json:latitude === '42.98' ? night : current()});
+  });
+  await page.route(places, route => route.fulfill({json:{results:[
+    {name:'런던',latitude:51.5,longitude:-.12,admin1:'잉글랜드',country:'영국'},
+    {name:'런던',latitude:42.98,longitude:-81.23,admin1:'온타리오',country:'캐나다'}
+  ]}}));
+  await page.goto('/badge/?tab=weather');
+  await page.locator('#city-search summary').click();
+  await page.locator('#city-query').fill('런던');
+  await page.locator('#find-city').click();
+  await page.getByRole('button',{name:'런던 · 온타리오 · 캐나다'}).click();
+  await expect(page.locator('#caption')).toHaveText('런던 · 맑음 · -2.5°C');
+  const stamp = new Intl.DateTimeFormat('ko-KR', {timeZone:'America/Toronto', month:'numeric', day:'numeric',
+    hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date(night.current.time*1000));
+  await expect(page.locator('#weather-report')).toContainText(stamp);
+});
+
+test('changing cities clears the old snapshot, ignores superseded responses and permits retry after a weather outage', async ({page}) => {
+  let release;
+  const slow = new Promise(resolve => { release = resolve; });
+  let fail = true;
+  await page.route(forecast, async route => {
+    const lat = new URL(route.request().url()).searchParams.get('latitude');
+    if (lat === '34.7715') await slow;
+    if (lat === '37.5665' && fail) return route.fulfill({status:503,body:''});
+    return route.fulfill({json:current(lat === '37.5665' ? 71 : 0)});
+  });
+  await page.goto('/badge/?tab=weather');
+  await expect(page.locator('#weather-download')).toBeEnabled();
+  await page.locator('#weather-city').selectOption({label:'보성'});
+  await expect(page.locator('#weather-download')).toBeDisabled();
+  await page.locator('#weather-city').selectOption({label:'서울'});
+  release();
+  await expect(page.locator('#weather-report')).toContainText('다시 시도');
+  await expect(page.locator('#usb-save')).toBeDisabled();
+  await expect(page.locator('#weather-download')).toBeDisabled();
+  await expect(page.locator('#caption')).toHaveText('도시 날씨');
+  fail = false;
+  await page.locator('#weather-update').click();
+  await expect(page.locator('#caption')).toHaveText('서울 · 눈 · 7.5°C');
+  await expect(page.locator('#weather-download')).toBeEnabled();
+});

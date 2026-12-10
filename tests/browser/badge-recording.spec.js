@@ -12,6 +12,7 @@ test('record, listen, insert and export the same microphone clip with its captio
       window.testMicrophone = output.stream;
       return output.stream;
     };
+    window.showDirectoryPicker = undefined;
     window.showSaveFilePicker = async ({ suggestedName }) => {
       const root = await navigator.storage.getDirectory();
       window.recordingFile = await root.getFileHandle(suggestedName, { create: true });

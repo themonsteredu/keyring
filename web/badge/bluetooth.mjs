@@ -1,5 +1,6 @@
 import { BadgeAuth } from './vendor/jl-auth.mjs';
 import { bindPayload, command, frameReader, mediaFileNames, normalRequest, pictureSize, sendFile } from './protocol.mjs';
+import { createGallery } from './gallery.mjs';
 
 const uuid = (suffix) => 'c2e6fd' + suffix + '-e966-1000-8000-bef9c223df6a';
 const services = [uuid('00'), 0xfd00, 0xae00];
@@ -41,6 +42,11 @@ function inbox(signal) {
   let waiter;
   return {
     clear() { queue.length = 0; },
+    drain(match) {
+      const found = queue.filter(match);
+      for (let i = queue.length - 1; i >= 0; i--) if (match(queue[i])) queue.splice(i, 1);
+      return found;
+    },
     put(message) {
       if (waiter && waiter.match(message)) {
         const { resolve } = waiter;
@@ -153,7 +159,13 @@ class InterruptedTransfer extends Error {
   }
 }
 
-export async function uploadExpression(device, makeMedia, onStage, signal) {
+export function uploadExpression(device, makeMedia, onStage, signal) {
+  const upload = () => updateArtwork(device, makeMedia, onStage, signal);
+  return device.id && globalThis.navigator?.locks
+    ? navigator.locks.request('e01-update:' + device.id, {signal}, upload) : upload();
+}
+
+async function updateArtwork(device, makeMedia, onStage, signal) {
   const names = mediaFileNames();
   let prepared, preparedSize;
   async function mediaFor(size, attemptSignal) {
@@ -298,9 +310,19 @@ async function transferOnce(device, makeMedia, onStage, externalSignal, names, c
     let lastPercent = 0, writingData = false, naming = false;
     const started = performance.now();
     markProgress();
+    const gallery = createGallery({
+      write: b => writeBytes(mediaWrite, b, signal),
+      take: (match, milliseconds) => media.take(match, milliseconds),
+      connected: () => !signal.aborted && device.gatt.connected,
+      checkConnection(error) { if (signal.aborted || !device.gatt.connected) throw signal.reason || error; },
+      onProgress: markProgress,
+      drainReadback: () => media.drain(p => p.request && (p.op === 0x24 || (p.op === 1 && p.data[0] === 0x24)))
+    }, device.id);
+    let finalName;
     try {
-      await sendFile({
+      finalName = await sendFile({
         write: (b) => writeBytes(mediaWrite, b, signal),
+        inspectGallery: handle => gallery.inspect(handle),
         writeData: (bytes) => { writingData = true; return payload.write(bytes); },
         onNewBytes: markProgress,
         onNaming: () => { naming = true; },
@@ -320,7 +342,10 @@ async function transferOnce(device, makeMedia, onStage, externalSignal, names, c
       throw new InterruptedTransfer(lastPercent, error, payload.triedLargeWrite);
     }
     succeeded = true;
-    return { byteLength: file.byteLength, elapsedMs: performance.now() - started };
+    const elapsedMs = performance.now() - started;
+    onStage('새 작품 저장 완료 · 이전 작품을 정리하는 중', 100);
+    const cleanup = await gallery.retire(finalName);
+    return { name: finalName, byteLength: file.byteLength, elapsedMs, ...cleanup };
   } finally {
     clearTimeout(idleTimer);
     externalSignal.removeEventListener('abort', cancel);

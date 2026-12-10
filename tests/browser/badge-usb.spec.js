@@ -14,6 +14,7 @@ test('USB save writes the four-second expression to the chosen file without Blue
     };
   });
   await page.goto('/badge/');
+  await page.getByRole('button', { name: '움직이는 표정' }).click();
   await expect(page.locator('#send')).toBeDisabled();
   await page.getByRole('button', { name: 'USB 드라이브에 저장' }).click();
   await expect(page.locator('#status')).toContainText('저장 완료');

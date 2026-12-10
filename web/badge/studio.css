@@ -49,3 +49,33 @@ progress{width:100%;height:7px;accent-color:var(--green);margin-top:14px}
 @media(max-width:650px){header,main{width:min(100% - 28px,500px)}header{height:52px}main{padding:23px 0}h1{margin-bottom:16px}.layout{grid-template-columns:1fr;gap:12px}.preview{padding:14px 17px;min-height:0}.bezel{width:min(45%,180px);margin:2px 0}.preview p{margin-top:6px}.editor{padding:18px}.actions{margin-top:16px}}
 #moods canvas{width:57px;height:37px}
 #moods button{min-height:70px;padding:5px 2px}
+.sr-only{position:absolute;width:1px;height:1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+header nav{display:flex;align-items:center;gap:18px}
+header nav a{font-size:.88rem;color:var(--muted);font-weight:550}
+.layout>*{min-width:0}
+.bezel{border-color:#bbc0c2;box-shadow:0 9px 20px #40504829,inset 0 0 0 2px #515558}
+.preview p{min-height:1.5em;line-height:1.5;text-align:center;overflow-wrap:anywhere}
+#badge-workspace{position:relative;width:100%;height:355px;border:1px solid var(--line);border-radius:13px;overflow:hidden}
+#badge-workspace .blocklyToolbox{background:#f7f8f6}
+#badge-workspace .blocklyToolboxCategoryLabel{font:600 14px "S-Core Dream","Malgun Gothic",sans-serif}
+#badge-workspace .blocklyToolboxCategory{min-height:42px;align-items:center}
+#badge-workspace .blocklySvg{background:#fcfdfb}
+.playbar{display:flex;align-items:center;gap:8px;margin-top:14px;flex-wrap:wrap}
+.playbar button{min-height:42px;padding:8px 17px;border:1px solid var(--line);border-radius:9px;background:#fff;color:var(--ink);font-weight:700}
+.playbar #run-code{color:white;background:var(--green);border-color:var(--green)}
+.playbar label{margin-left:auto;display:flex;gap:6px;align-items:center;color:var(--muted);font-size:.92rem}
+.playbar input{width:17px;height:17px;accent-color:var(--green)}
+#code-status{margin:9px 0 0;font-size:.9rem;color:var(--muted);line-height:1.45}
+#code-status[data-error=true]{color:#963823}
+@media(min-width:681px){
+  header,main{width:min(100% - 52px,1180px)}
+  .layout{grid-template-columns:minmax(235px,.76fr) minmax(0,1.55fr);align-items:start}
+  .preview{min-height:380px;position:sticky;top:20px}
+  .bezel{width:min(90%,292px);margin:18px 0}
+}
+@media(max-width:680px){
+  .layout{grid-template-columns:1fr}
+  #badge-workspace{height:315px}
+  .preview{min-height:0}.bezel{width:min(40%,158px)}
+  header nav{gap:10px}.tabs button{font-size:.93rem}
+}

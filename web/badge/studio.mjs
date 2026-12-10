@@ -1,18 +1,36 @@
 import { chooseBadge, uploadExpression } from './bluetooth.mjs';
-import { encodeExpression, paint, phases } from './media.mjs';
+import { drawSequenceFrame, encodeExpression, paint, phases } from './media.mjs';
 import { glowFrames, glowFps } from './glow.mjs';
 import { saveExpressionToDrive } from './usb.mjs';
+import { createBadgeEditor } from './blocks.mjs';
+import { createPlayer } from './player.mjs';
+import { feelings } from './sequence.mjs';
 
 const el = (id) => document.getElementById(id);
-const oldMoods = { happy:'행복', excited:'신남', sleepy:'졸림', sad:'슬픔', angry:'화남', love:'사랑' };
+const oldMoods = Object.fromEntries(Object.entries(feelings).map(([key, value]) => [key, value.label]));
 const newMoods = { loop:'두 표정 이어 보기', square:'하늘색 네모눈', sharp:'분홍 사선눈' };
 const q = new URLSearchParams(location.search);
 const eye = el('eyes');
 if (Array.from(eye.options).some((o)=>o.value===q.get('eye'))) eye.value=q.get('eye');
 const getMoods = () => eye.value === 'glow' ? newMoods : oldMoods;
 let mood = Object.hasOwn(getMoods(),q.get('mood')) ? q.get('mood') : Object.keys(getMoods())[0];
-let atlas = null, image = null, mode = 'preset', operation = null, loadId = 0, loading = false;
+let atlas = null, image = null, mode = q.has('eye') || q.has('mood') ? 'preset' : 'code', operation = null, loadId = 0, loading = false;
 let origin = performance.now(), lastPhase = -1;
+let editor, idleEmotion = 'happy', keepLastFrame = false;
+const player = createPlayer({
+  render: (part, frame) => drawSequenceFrame(el('face'), part, frame),
+  onPart(part) {
+    editor?.highlight(part.id || null);
+    el('caption').textContent = part.text || feelings[part.emotion].label;
+  },
+  onState(state) {
+    const messages = { preparing:'목소리를 준비하고 있어요…', playing:'블록 순서대로 실행하고 있어요.',
+      captions:'이 브라우저에서는 자막으로 미리 보여요. 저장 영상에는 목소리도 들어가요.', done:'실행을 마쳤어요.' };
+    codeStatus(messages[state]);
+    if (state === 'done') { keepLastFrame = true; editor?.highlight(null); }
+    el('stop-code').disabled = state === 'done';
+  }
+});
 const capable = Boolean(window.isSecureContext && navigator.bluetooth?.requestDevice);
 const canSaveToDrive = window.isSecureContext && typeof window.showSaveFilePicker === 'function';
 el('usb-save').hidden = !canSaveToDrive;
@@ -22,16 +40,37 @@ function status(message, error=false) {
   el('status').textContent = message;
   el('status').dataset.error = String(error);
 }
+function codeStatus(message, error = false) {
+  el('code-status').textContent = message;
+  el('code-status').dataset.error = String(error);
+}
+function stopCode() {
+  player.stop();
+  keepLastFrame = false;
+  editor?.highlight(null);
+  el('stop-code').disabled = true;
+}
 function selection() {
+  if (mode === 'code') return { program: editor.read() };
   return { eye:eye.value, emotion:mood, frames:atlas?.data[eye.value+':'+mood],
     image:mode==='photo'?image:null, zoom:Number(el('zoom').value), x:Number(el('shift-x').value), y:Number(el('shift-y').value) };
 }
 function enable() {
-  const ready = mode==='photo' ? Boolean(image) : eye.value==='glow' || Boolean(selection().frames);
+  const ready = mode==='code' ? Boolean(editor) : mode==='photo' ? Boolean(image) : eye.value==='glow' || Boolean(selection().frames);
   el('send').disabled = !capable || !ready || loading || Boolean(operation);
   el('usb-save').disabled = !canSaveToDrive || !ready || loading || Boolean(operation);
+  el('run-code').disabled = !editor || Boolean(operation);
+  el('code-panel').inert = Boolean(operation);
 }
 function display(force=false) {
+  if (mode === 'code') {
+    if (!player.active && !keepLastFrame) {
+      const frame = Math.floor((performance.now() - origin) * glowFps / 1000) % glowFrames;
+      if (force || frame !== lastPhase) drawSequenceFrame(el('face'), { emotion: idleEmotion }, frame);
+      lastPhase = frame;
+    }
+    return;
+  }
   const design = selection();
   if (mode==='photo' && !image || mode==='preset' && eye.value!=='glow' && !design.frames) {
     const canvas=el('face'), c=canvas.getContext('2d'); c.fillStyle='#121716'; c.fillRect(0,0,canvas.width,canvas.height);
@@ -43,7 +82,7 @@ function display(force=false) {
   lastPhase=phase;
 }
 function previewTitle() {
-  el('caption').textContent=mode==='photo' ? '내 그림·사진' : getMoods()[mood];
+  el('caption').textContent=mode==='code' ? feelings[idleEmotion].label : mode==='photo' ? '내 그림·사진' : getMoods()[mood];
 }
 function controlsChanged() {
   origin=performance.now(); lastPhase=-1;
@@ -75,16 +114,40 @@ eye.addEventListener('change',()=>{
   if (!Object.hasOwn(getMoods(),mood)) mood=Object.keys(getMoods())[0];
   moodButtons(); controlsChanged();
 });
-for (const tab of ['preset','photo']) {
-  el(tab+'-tab').addEventListener('click',()=>{
-    mode=tab;
-    for (const name of ['preset','photo']) {
-      el(name+'-panel').hidden=name!==tab;
-      el(name+'-tab').setAttribute('aria-pressed',String(name===tab));
+const tabs = ['code','preset','photo'];
+function selectTab(tab) {
+  stopCode();
+  mode=tab;
+  for (const name of tabs) {
+    el(name+'-panel').hidden=name!==tab;
+    el(name+'-tab').setAttribute('aria-pressed',String(name===tab));
+  }
+  if (mode === 'code') {
+    if (!editor) {
+      try {
+        editor = createBadgeEditor(el('badge-workspace'), () => {
+          stopCode();
+          try { idleEmotion = editor.read().find((block) => block.type === 'emotion')?.value || 'happy'; }
+          catch { idleEmotion = 'happy'; }
+          codeStatus('블록을 바꿨어요. 실행을 눌러 들어 보세요.');
+          if (mode === 'code') { previewTitle(); display(true); }
+        });
+      } catch (error) { codeStatus(error.message, true); }
     }
-    controlsChanged();
-  });
+    editor?.resize();
+  }
+  controlsChanged();
 }
+for (const tab of tabs) el(tab+'-tab').addEventListener('click', () => selectTab(tab));
+el('run-code').addEventListener('click', async () => {
+  stopCode();
+  try { await player.run(editor.read()); }
+  catch (error) { stopCode(); previewTitle(); display(true); codeStatus(error.message, true); }
+});
+el('stop-code').addEventListener('click', () => {
+  stopCode(); previewTitle(); display(true); codeStatus('실행을 멈췄어요.');
+});
+el('voice-on').addEventListener('change', () => player.mute(!el('voice-on').checked));
 el('picture').addEventListener('change',async(event)=>{
   const file=event.target.files[0];
   if (!file) return;
@@ -121,14 +184,16 @@ function showStage(label, percent) {
 }
 el('send').addEventListener('click',async()=>{
   if (operation || el('send').disabled) return;
-  const design=selection();
+  let design;
+  try { design = selection(); } catch (error) { status(error.message, true); return; }
+  if (mode === 'code') stopCode();
   const controller=new AbortController();operation=controller;
   el('controls').disabled=true;el('cancel').hidden=true;enable();
   try {
     showStage('목록에서 내 E01을 선택해 주세요');
     const device=await chooseBadge();
     el('cancel').hidden=false;
-    await uploadExpression(device,(size)=>encodeExpression(design,size),showStage,controller.signal);
+    await uploadExpression(device,(size)=>encodeExpression(design,size,controller.signal),showStage,controller.signal);
     status('전송 완료! E01 화면에서 내 표정을 확인해 보세요.');
   } catch(err) {
     let message=err.message;
@@ -142,7 +207,9 @@ el('send').addEventListener('click',async()=>{
 el('cancel').addEventListener('click',()=>operation?.abort(new Error('전송을 취소했어요.')));
 el('usb-save').addEventListener('click', async () => {
   if (operation || el('usb-save').disabled) return;
-  const design = selection();
+  let design;
+  try { design = selection(); } catch (error) { status(error.message, true); return; }
+  if (mode === 'code') stopCode();
   const controller = new AbortController();
   operation = controller;
   el('controls').disabled = true;
@@ -165,8 +232,11 @@ el('usb-save').addEventListener('click', async () => {
     enable();
   }
 });
-window.addEventListener('pagehide',()=>operation?.abort(new Error('배지 연결을 종료했어요.')));
-moodButtons(); controlsChanged();
+window.addEventListener('pagehide',()=>{ stopCode(); operation?.abort(new Error('배지 연결을 종료했어요.')); });
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden && player.active) { stopCode(); previewTitle(); codeStatus('실행을 멈췄어요.'); }
+});
+moodButtons(); selectTab(mode);
 setInterval(()=>{if(!document.hidden)display();},75);
 fetch('/sprites.json').then((r)=>{if(!r.ok)throw new Error();return r.json();}).then((data)=>{
   atlas=data;moodButtons();display(true);enable();

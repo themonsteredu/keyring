@@ -228,6 +228,10 @@ function transferringBadge(file, onPacket = () => {}, gallery = { files:new Map(
   const peer = badge({ onWrite(op, notify) {
     if (op !== 0x60) return;
     const session = { bytes: new Uint8Array(file.length), offset: 0, committed: false };
+    if (gallery.resumeFrom) {
+      session.offset = sessions.length ? gallery.resumeFrom : 490;
+      if (sessions.length) session.bytes.set(sessions[0].bytes.subarray(0, session.offset));
+    }
     sessions.push(session);
     receive = mediaReceiver(session);
     notify(0x61, [0]);
@@ -236,7 +240,15 @@ function transferringBadge(file, onPacket = () => {}, gallery = { files:new Map(
     const decode = frameReader(false), auth = new BadgeAuth();
     const notify = bytes => peer.mediaRead.notify(bytes);
     let authenticated = false, first = true, queued = [], windowEnd = 0;
+    let requestingHeader = false;
     function nextRange() {
+      if (gallery.resumeFrom && !requestingHeader && session.offset === file.length) {
+        requestingHeader = true;
+        session.offset = 0;
+        windowEnd = 490;
+        return notify(command(0x1d, 11, [0, ...u16(490), ...u32(0)]));
+      }
+      if (requestingHeader) return notify(command(0x20, 12, []));
       if (session.offset === file.length) return notify(command(0x20, 12, []));
       const length = Math.min(1960, file.length - session.offset);
       windowEnd = session.offset + length;
@@ -255,10 +267,11 @@ function transferringBadge(file, onPacket = () => {}, gallery = { files:new Map(
           if (packet.op === 0x20) {
             session.name = String.fromCharCode(...packet.data).split('\0')[0];
             onPacket('naming', session, sessions.length, peer.device);
-            if (peer.device.gatt.connected) notify(command(0x1c, 13, [gallery.rejectSave ? 1 : 0]));
-          } else if (packet.op === 0x1c && !gallery.rejectSave) {
+            session.saveError = gallery.saveReasons?.shift() ?? (gallery.rejectSave ? 1 : 0);
+            if (peer.device.gatt.connected) notify(command(0x1c, 13, [session.saveError]));
+          } else if (packet.op === 0x1c && !session.saveError) {
             session.committed = true;
-            gallery.files.set(session.name, session.bytes.slice());
+            if (!gallery.skipFile) gallery.files.set(session.name, gallery.storedBytes || session.bytes.slice());
           }
           continue;
         }
@@ -275,9 +288,17 @@ function transferringBadge(file, onPacket = () => {}, gallery = { files:new Map(
         }
         assert.ok(authenticated);
         if (packet.op === 0x0c) {
+          if (gallery.noDirectory) {
+            const rejected = response(0x0c, packet.seq); rejected[7] = 1; notify(rejected);
+            continue;
+          }
           const first = packet.data[2] * 256 + packet.data[3], count = packet.data[1];
           const isRoot = packet.data[9] === 4;
           const entries = isRoot ? ['BAG'] : [...gallery.files.keys()];
+          if (!isRoot && gallery.hiddenListings > 0 && entries.includes(session.name)) {
+            entries.splice(entries.indexOf(session.name), 1);
+            gallery.hiddenListings--;
+          }
           notify(response(packet.op, packet.seq));
           const data = [];
           for (const [i, name] of entries.slice(first - 1, first - 1 + count).entries()) {
@@ -291,7 +312,7 @@ function transferringBadge(file, onPacket = () => {}, gallery = { files:new Map(
         if (packet.op === 0x24) {
           if (packet.data[0] === 0x81) { notify(response(0x24, packet.seq, [0x81])); continue; }
           const name = String.fromCharCode(...packet.data.slice(10)), source = gallery.files.get(name);
-          if (!source) { notify(response(0x24, packet.seq, [])); continue; }
+          if (!source || gallery.noReadback) { notify(response(0x24, packet.seq, [])); continue; }
           notify(response(0x24, packet.seq, [2, ...u32(source.length)]));
           let checksum = 0;
           for (let i = 0; i < Math.min(5800, source.length); i += 400) {
@@ -388,6 +409,47 @@ test('a link lost during the final filename write never starts another upload', 
   assert.ok(sessions[0].name.endsWith('.AVI'));
 });
 
+test('a disconnected badge resumes its saved suffix and requests the first 490 bytes last', async () => {
+  const file = Uint8Array.from({ length:12000 }, (_, i) => i % 247);
+  const gallery = { files:new Map(), resumeFrom:3920 };
+  const {device, sessions} = transferringBadge(file, (kind, current, attempt, peer) => {
+    if (attempt === 1 && kind === 'data' && current.offset >= 4900) peer.gatt.disconnect();
+  }, gallery);
+  const stats = await uploadExpression(device, () => file, () => {}, new AbortController().signal);
+  assert.equal(stats.retried, true);
+  assert.equal(sessions.length, 2);
+  assert.deepEqual(gallery.files.get(stats.name), file);
+});
+
+test('a resume request cannot skip bytes neither connection sent', async () => {
+  const file = new Uint8Array(12000), gallery = { files:new Map(), resumeFrom:6860 };
+  const {device} = transferringBadge(file, (kind, current, attempt, peer) => {
+    if (attempt === 1 && kind === 'data' && current.offset >= 4900) peer.gatt.disconnect();
+  }, gallery);
+  await assert.rejects(uploadExpression(device, () => file, () => {}, new AbortController().signal), /파일 전체/);
+  assert.equal(gallery.files.size, 0);
+});
+
+test('an explicit checksum rejection retries the same picture once into a fresh temporary file', async () => {
+  const file = new Uint8Array(12000), gallery = { files:new Map(), saveReasons:[3, 0] };
+  const {device, sessions} = transferringBadge(file, undefined, gallery);
+  let encodes = 0;
+  const stats = await uploadExpression(device, () => { encodes++; return file; }, () => {}, new AbortController().signal);
+  assert.equal(stats.retried, true);
+  assert.equal(encodes, 1);
+  assert.equal(sessions.length, 2);
+  assert.notEqual(sessions[0].temporary, sessions[1].temporary);
+  assert.deepEqual(gallery.files.get(stats.name), file);
+});
+
+test('two checksum rejections stop after one retry and leave the old work on the badge', async () => {
+  const file = new Uint8Array(12000), gallery = { files:new Map([['MOAKIT.AVI', file]]), saveReasons:[3, 3] };
+  const {device, sessions} = transferringBadge(file, undefined, gallery);
+  await assert.rejects(uploadExpression(device, () => file, () => {}, new AbortController().signal), /E01-3/);
+  assert.equal(sessions.length, 2);
+  assert.deepEqual([...gallery.files.keys()], ['MOAKIT.AVI']);
+});
+
 test('updates from two browsers replace old studio media and keep other gallery files', async () => {
   const work = value => buildMjpgAvi([new Uint8Array(2500).fill(value)], { width:368, height:368, fps:8 });
   const first = work(20), second = work(90), third = work(30);
@@ -426,4 +488,41 @@ test('rejected new media keeps the old project; an interrupted cleanup is retrie
   const recovered = await upload();
   assert.equal(recovered.removed, 2);
   assert.deepEqual([...gallery.files.keys()], [recovered.name]);
+});
+
+test('a successful finish with no new picture keeps the previous picture and reports the missing save', async () => {
+  const old = buildMjpgAvi([new Uint8Array(2500).fill(45)], { width:368, height:368 });
+  const picture = buildMjpgAvi([new Uint8Array(2500).fill(81)], { width:368, height:368 });
+  const gallery = { files:new Map([['MOAKIT.AVI', old]]), skipFile:true };
+  await assert.rejects(uploadExpression(transferringBadge(picture, undefined, gallery).device,
+    () => picture, () => {}, new AbortController().signal), /MOAKIT2\.AVI.*확인하지 못했어요/);
+  assert.deepEqual([...gallery.files], [['MOAKIT.AVI', old]]);
+});
+
+test('a newly listed but truncated picture never replaces the previous picture', async () => {
+  const old = buildMjpgAvi([new Uint8Array(2500)], { width:368, height:368 });
+  const gallery = { files:new Map([['MOAKIT.AVI', old]]), storedBytes:old.slice(0, 80) };
+  await assert.rejects(uploadExpression(transferringBadge(old, undefined, gallery).device,
+    () => old, () => {}, new AbortController().signal), /저장된 파일.*달라요/);
+  assert.deepEqual(gallery.files.get('MOAKIT.AVI'), old);
+});
+
+test('a slow album index is allowed to catch up when file readback is unavailable', async () => {
+  const old = buildMjpgAvi([new Uint8Array(2500)], { width:368, height:368 });
+  const gallery = { files:new Map([['MOAKIT.AVI', old]]), hiddenListings:1, noReadback:true };
+  const {name} = await uploadExpression(transferringBadge(old, undefined, gallery).device,
+    () => old, () => {}, new AbortController().signal);
+  assert.equal(gallery.hiddenListings, 0);
+  assert.deepEqual(gallery.files.get(name), old);
+});
+
+test('when directory browsing is unavailable only a matching readback confirms the picture', async () => {
+  const file = Uint8Array.from({length:12000}, (_, i) => i % 247);
+  const gallery = { files:new Map(), noDirectory:true };
+  const upload = () => uploadExpression(transferringBadge(file, undefined, gallery).device,
+    () => file, () => {}, new AbortController().signal);
+  const {name} = await upload();
+  assert.deepEqual(gallery.files.get(name), file);
+  gallery.noReadback = true;
+  await assert.rejects(upload(), /확인하지 못했어요/);
 });

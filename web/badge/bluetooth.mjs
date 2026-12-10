@@ -1,5 +1,5 @@
 import { BadgeAuth } from './vendor/jl-auth.mjs';
-import { bindPayload, command, frameReader, mediaFileNames, normalRequest, pictureSize, sendFile } from './protocol.mjs';
+import { bindPayload, command, FileChecksumError, frameReader, mediaFileNames, normalRequest, pictureSize, sendFile } from './protocol.mjs';
 import { createGallery } from './gallery.mjs';
 
 const uuid = (suffix) => 'c2e6fd' + suffix + '-e966-1000-8000-bef9c223df6a';
@@ -166,30 +166,37 @@ export function uploadExpression(device, makeMedia, onStage, signal) {
 }
 
 async function updateArtwork(device, makeMedia, onStage, signal) {
-  const names = mediaFileNames();
+  const transfer = { names:mediaFileNames(), checkpoint:{} };
   let prepared, preparedSize;
   async function mediaFor(size, attemptSignal) {
     if (!prepared || size.width !== preparedSize.width || size.height !== preparedSize.height) {
       const bytes = await makeMedia(size, attemptSignal);
       attemptSignal.throwIfAborted();
+      if (prepared) transfer.names = mediaFileNames();
       prepared = bytes;
       preparedSize = size;
     }
     return prepared;
   }
   try {
-    return await transferOnce(device, mediaFor, onStage, signal, names);
+    return await transferOnce(device, mediaFor, onStage, signal, transfer);
   } catch (error) {
-    if (!(error instanceof InterruptedTransfer) || signal.aborted) throw error;
-    onStage('중간에 연결이 끊겨 같은 키링에 다시 연결해요. 준비한 영상을 처음부터 보내요');
+    const rejectedFile = error instanceof FileChecksumError;
+    if (signal.aborted || (!rejectedFile && !(error instanceof InterruptedTransfer))) throw error;
+    if (rejectedFile) {
+      transfer.names = mediaFileNames();
+      onStage('받은 데이터가 달라서 키링이 저장을 중단했어요. 작은 단위로 한 번 다시 보내요');
+    } else {
+      onStage('중간에 연결이 끊겼어요. 같은 키링에 다시 연결해서 필요한 부분을 보내요');
+    }
     await abortable(new Promise(resolve => setTimeout(resolve, 600)), signal);
     const retryStage = (stage, percent) => onStage('재전송 · ' + stage, percent);
-    const result = await transferOnce(device, mediaFor, retryStage, signal, names, error.useSmallWrites);
+    const result = await transferOnce(device, mediaFor, retryStage, signal, transfer, rejectedFile || error.useSmallWrites);
     return { ...result, retried: true };
   }
 }
 
-async function transferOnce(device, makeMedia, onStage, externalSignal, names, conservative = false) {
+async function transferOnce(device, makeMedia, onStage, externalSignal, transfer, conservative = false) {
   const stop = new AbortController();
   const signal = stop.signal;
   const cancel = () => stop.abort(externalSignal.reason || new Error('전송을 취소했어요.'));
@@ -331,7 +338,7 @@ async function transferOnce(device, makeMedia, onStage, externalSignal, names, c
         if (percent <= lastPercent) return;
         lastPercent = percent;
         onStage(percent === 100 ? '배지의 저장 확인을 기다리는 중' : '그림 전송 중', percent);
-      }, names);
+      }, transfer.names, transfer.checkpoint);
     } catch (error) {
       const linkInterrupted = error.name === 'NetworkError' || error.name === 'TimeoutError' || !device.gatt.connected;
       if (externalSignal.aborted || !linkInterrupted) throw error;
@@ -341,10 +348,17 @@ async function transferOnce(device, makeMedia, onStage, externalSignal, names, c
       if (!writingData) throw error;
       throw new InterruptedTransfer(lastPercent, error, payload.triedLargeWrite);
     }
-    succeeded = true;
     const elapsedMs = performance.now() - started;
-    onStage('새 작품 저장 완료 · 이전 작품을 정리하는 중', 100);
-    const cleanup = await gallery.retire(finalName);
+    onStage('키링 앨범에서 ' + finalName + ' 저장을 확인하는 중', 100);
+    let cleanup;
+    try { cleanup = await gallery.retire(finalName, file); }
+    catch (error) {
+      if (!externalSignal.aborted && !device.gatt.connected) {
+        throw new Error('키링 연결이 끊겨 ' + finalName + ' 저장을 확인하지 못했어요. 키링 앨범을 확인해 주세요.', {cause:error});
+      }
+      throw error;
+    }
+    succeeded = true;
     return { name: finalName, byteLength: file.byteLength, elapsedMs, ...cleanup };
   } finally {
     clearTimeout(idleTimer);

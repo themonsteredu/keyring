@@ -67,6 +67,18 @@ header nav a{font-size:.88rem;color:var(--muted);font-weight:550}
 .playbar input{width:17px;height:17px;accent-color:var(--green)}
 #code-status{margin:9px 0 0;font-size:.9rem;color:var(--muted);line-height:1.45}
 #code-status[data-error=true]{color:#963823}
+#mic-panel{margin-top:14px;border-top:1px solid var(--line);padding-top:10px}
+#mic-panel summary{width:fit-content;cursor:pointer;padding:5px 0;font-weight:650}
+.mic-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:8px}
+.mic-actions button{min-height:40px;padding:7px 13px;background:#fff;border:1px solid var(--line);border-radius:8px;color:var(--ink)}
+.mic-actions #mic-add{font-weight:700;color:var(--green);background:#e6f0e9}
+.mic-actions #mic-stop{border-color:#ae5d56;color:#933f34}
+#mic-time{font-variant-numeric:tabular-nums;color:#933f34}
+#mic-review{margin-top:12px}
+#mic-review label,#mic-status{font-size:.9rem;color:var(--muted)}
+#mic-caption{max-width:100%;margin:4px;padding:8px;border:1px solid var(--line);border-radius:7px}
+#mic-status{margin:8px 0 0;line-height:1.5}
+#mic-status[data-error=true]{color:#963823}
 @media(min-width:681px){
   header,main{width:min(100% - 52px,1180px)}
   .layout{grid-template-columns:minmax(235px,.76fr) minmax(0,1.55fr);align-items:start}

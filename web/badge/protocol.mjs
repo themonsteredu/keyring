@@ -106,7 +106,9 @@ function addCoveredRange(ranges, start, end) {
   return merged;
 }
 
-export async function sendFile(io, bytes, progress, names = mediaFileNames()) {
+export class FileChecksumError extends Error {}
+
+export async function sendFile(io, bytes, progress, names = mediaFileNames(), checkpoint = {}) {
   if (!(bytes instanceof Uint8Array) || bytes.length === 0 || bytes.length > 8 * 1024 * 1024) {
     throw new Error('배지에 담을 그림의 크기를 확인해 주세요.');
   }
@@ -135,17 +137,30 @@ export async function sendFile(io, bytes, progress, names = mediaFileNames()) {
   if (!Number.isInteger(chunkSize) || chunkSize < 1 || chunkSize > 4096) throw new Error('배지에서 전송 크기를 확인하지 못했어요.');
 
   const writeData = io.writeData || ((data) => io.write(data));
+  const previous = checkpoint.file === bytes && checkpoint.temporary === names.temporary ? checkpoint.ranges : [];
+  Object.assign(checkpoint, { file:bytes, temporary:names.temporary, ranges:[] });
   let covered = [];
   let coveredBytes = 0;
+  let firstRange = true;
   const proposed = new Map();
   let finalName;
   let complete = false;
   for (;;) {
     const packet = await io.take((p) => p.request && [0x1d,0x20,0x1c,0x1e].includes(p.op));
-    if (packet.op === 0x1e) throw new Error('배지가 전송을 중단했어요. 저장 공간을 확인해 주세요.');
+    if (packet.op === 0x1e) {
+      await io.write(response(packet.op, packet.seq));
+      throw new Error('키링이 ' + Math.floor(100 * coveredBytes / bytes.length) + '%에서 전송을 중단했어요. USB로 BAG 폴더에 저장할 수 있어요.');
+    }
     if (packet.op === 0x1c) {
       await io.write(response(packet.op, packet.seq));
-      if (packet.data[0] !== 0 || !finalName || !complete) throw new Error('배지가 그림 저장을 확인하지 않았어요.');
+      const reason = packet.data[0];
+      if (reason !== 0) {
+        const messages = { 1:'파일을 쓰지 못했어요', 2:'받은 데이터가 파일 범위를 벗어났어요', 3:'받은 파일의 검사값이 달라요' };
+        const message = '키링에서 저장을 마치지 못했어요. ' + (messages[reason] || '키링이 저장을 확인하지 않았어요') +
+          (reason === undefined ? '.' : ' (E01-' + reason + ').') + ' USB로 BAG 폴더에 저장할 수 있어요.';
+        throw reason === 3 ? new FileChecksumError(message) : new Error(message);
+      }
+      if (!finalName || !complete) throw new Error('파일 이름과 전체 전송을 확인하기 전에 저장 응답이 왔어요. 키링 앨범을 확인해 주세요.');
       return finalName;
     }
     if (packet.op === 0x20) {
@@ -167,11 +182,21 @@ export async function sendFile(io, bytes, progress, names = mediaFileNames()) {
     const startByte = read16(request, 3) * 65536 + read16(request, 5);
     if (!length || startByte >= bytes.length) throw new Error('배지가 요청한 그림 범위를 확인할 수 없어요.');
     const end = Math.min(startByte + length, bytes.length);
+    if (firstRange) {
+      firstRange = false;
+      // The device can restart from zero, restore a prefix from its temporary
+      // file, or request just the deferred header after retaining the whole body.
+      const headerOnly = startByte === 0 && end === chunkSize &&
+        previous.some(([lo, hi]) => lo <= chunkSize && hi === bytes.length);
+      covered = headerOnly ? previous : previous.filter(([lo]) => lo < startByte)
+        .map(([lo, hi]) => [lo, Math.min(hi, startByte)]);
+    }
     for (let pos = startByte, part = 0; pos < end; pos += chunkSize, part++) {
       const block = bytes.subarray(pos, Math.min(pos + chunkSize, end));
       const checksum = usesCRC ? u16(crc16(block)) : [];
       await writeData(command(1, next(), [0x1d, part & 255, ...checksum, ...block], false));
       covered = addCoveredRange(covered, pos, pos + block.length);
+      checkpoint.ranges = covered;
       const total = covered.reduce((sum, [lo, hi]) => sum + hi - lo, 0);
       if (total > coveredBytes) {
         coveredBytes = total;

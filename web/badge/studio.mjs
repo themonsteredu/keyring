@@ -229,9 +229,9 @@ el('send').addEventListener('click',async()=>{
     const prepare = (size, signal) => encodeExpression(design, {
       ...size, jpegQuality: design.image ? 0.78 : 0.58
     }, signal, () => status(voiceLoadMessage));
-    const { byteLength, elapsedMs, retried, removed, cleanupIncomplete, galleryUnavailable } =
+    const { name, byteLength, elapsedMs, retried, removed, cleanupIncomplete, galleryUnavailable } =
       await uploadExpression(device, prepare, showStage, controller.signal);
-    const summary = '전송 완료! ' + (retried ? '재연결 후 ' : '') + '파일 전송 ' +
+    const summary = '전송 완료! 키링에서 ' + name + ' 확인 · ' + (retried ? '재연결 후 ' : '') + '파일 전송 ' +
       (elapsedMs / 1000).toFixed(1) + '초 · ' + Math.round(byteLength / 1000) + ' KB';
     const cleanup = removed ? ' · 이전 작품 ' + removed + '개 정리' : '';
     const help = cleanupIncomplete ? ' 이전 작품 정리를 마치지 못했어요. USB로 BAG 폴더에 저장해 주세요.' :

@@ -76,14 +76,12 @@ export function createGallery(io, deviceId) {
     throw new Error('키링 파일 목록을 끝까지 확인하지 못했어요.');
   }
 
-  // On earlier studio versions the seven random hex digits were the only identifier.
-  // Verify the AVI header by name before deleting any of those files.
-  async function hasStudioHeader(name) {
+  async function readHead(name, limit) {
     const filename = Array.from(new TextEncoder().encode(name));
     await drainReadback();
     const ack = await request(0x24, [2, ...storage, ...u32(0), filename.length, ...filename]);
     if (ack.status !== 0 || ack.data.length !== 5 || ack.data[0] !== 2) return null;
-    const size = read32(ack.data, 1), head = new Uint8Array(Math.min(size, headerSize));
+    const size = read32(ack.data, 1), head = new Uint8Array(Math.min(size, limit));
     let received = 0, checksum = 0, finished = false;
     try {
       while (received < head.length) {
@@ -102,7 +100,7 @@ export function createGallery(io, deviceId) {
         head.set(block.slice(0, count), received);
         received += count;
       }
-      return isStudioVideo(head, size);
+      return { head, size };
     } finally {
       if (!finished) {
         if (received >= size) {
@@ -122,6 +120,38 @@ export function createGallery(io, deviceId) {
     }
   }
 
+  async function verifySaved(name, expected) {
+    const previousAlbum = listed;
+    let after = null;
+    async function refresh() {
+      try {
+        const entries = await directory(galleryPath);
+        after = new Set(entries.filter(entry => entry.file).map(entry => entry.name));
+      } catch (error) { io.checkConnection(error); after = null; }
+    }
+    if (galleryPath) await refresh();
+    let sample = null;
+    try { sample = await readHead(name, after?.has(name) ? 256 : headerSize + 128); }
+    catch (error) { io.checkConnection(error); }
+    if (sample && (sample.size !== expected.length || sample.head.some((byte, i) => byte !== expected[i]))) {
+      throw new Error(name + '에 저장된 파일이 보낸 그림과 달라요. 이전 작품은 그대로 두었어요. USB로 BAG 폴더에 다시 저장해 주세요.');
+    }
+    // If this album listed videos before, wait for the new entry before
+    // retiring a visible work. Other firmware can only verify a file by name.
+    const indexesVideo = [...(previousAlbum || [])].some(file => file.endsWith('.AVI'));
+    if (after && !after.has(name) && (!sample || indexesVideo)) {
+      for (const delay of [250, 500]) {
+        await new Promise(resolve => setTimeout(resolve, delay));
+        await refresh();
+        if (!after || after.has(name)) break;
+      }
+    }
+    if (!after?.has(name) && (!sample || (after && indexesVideo))) {
+      throw new Error(name + ' 저장을 키링 앨범에서 확인하지 못했어요. 이전 작품은 그대로 두었어요. USB로 BAG 폴더에 저장해 주세요.');
+    }
+    listed = after?.has(name) ? after : null;
+  }
+
   return {
     async inspect(handle) {
       storage = handle;
@@ -136,18 +166,10 @@ export function createGallery(io, deviceId) {
       } catch (error) { io.checkConnection(error); }
       return [...new Set([...known, ...(listed || [])])];
     },
-    async retire(current) {
-      // This function is entered only after an explicit successful storage receipt.
-      // Journal pending slots first so a lost link during cleanup can recover next time.
+    async retire(current, expected) {
+      await verifySaved(current, expected);
+      // Only verified saves enter the journal or permit cleanup.
       remember(deviceId, [current, ...known]);
-      if (listed && ![...listed].some(name => artworkNames.includes(name) || isLegacyArtworkName(name))) {
-        // Some revisions filter out AVI files when browsing. An empty listing
-        // only proves an empty studio gallery if the new file is visible now.
-        try {
-          const after = await directory(galleryPath);
-          if (!after.some(entry => entry.file && entry.name === current)) listed = null;
-        } catch { listed = null; }
-      }
       const candidates = new Set(listed || artworkNames.slice(0, 3));
       for (const name of known) candidates.add(name);
       candidates.delete(current);
@@ -158,9 +180,9 @@ export function createGallery(io, deviceId) {
         try {
           const previouslyConfirmed = known.includes(name) && (!listed || listed.has(name));
           if (!previouslyConfirmed) {
-            const matches = await hasStudioHeader(name);
-            if (matches !== true) {
-              if (matches === null && listed?.has(name)) incomplete = true;
+            const sample = await readHead(name, headerSize);
+            if (!sample || !isStudioVideo(sample.head, sample.size)) {
+              if (!sample && listed?.has(name)) incomplete = true;
               continue;
             }
           }

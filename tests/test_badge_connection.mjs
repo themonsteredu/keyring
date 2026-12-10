@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { uploadExpression } from '../web/badge/bluetooth.mjs';
-import { command, frameReader, normalRequest } from '../web/badge/protocol.mjs';
+import { createPayloadWriter, uploadExpression } from '../web/badge/bluetooth.mjs';
+import { command, frameReader, normalRequest, response, u16, u32, crc16 } from '../web/badge/protocol.mjs';
+
+import { BadgeAuth } from '../web/badge/vendor/jl-auth.mjs';
 
 class Channel extends EventTarget {
   constructor(confirmed = false) {
@@ -46,7 +48,7 @@ function badge({ confirmed = true, onWrite }) {
       device.dispatchEvent(new Event('gattserverdisconnected'));
     }
   };
-  return { device, notify, media, operations };
+  return { device, notify, media, mediaRead, operations };
 }
 
 test('pairing alone sends no image; explicit approval after a status continues the original request', async () => {
@@ -139,4 +141,206 @@ test('write-only mode selection waits for a positive badge receipt', async () =>
   peer.notify(0xff, [0xdc, 0]);
   await assert.rejects(result, /received mode receipt/);
   assert.equal(mediaWrites, 1);
+});
+
+test('bulk writes adapt to an explicit length rejection without losing bytes or repeating a prefix', async () => {
+  const source = Uint8Array.from({ length: 620 }, (_, i) => i % 251);
+  const received = [], rejected = [], accepted = [];
+  const writer = createPayloadWriter({
+    properties: { write: true, writeWithoutResponse: true },
+    async writeValueWithResponse(bytes) {
+      // Exercise a rejected write after an already-delivered prefix.
+      if (received.length && bytes.length > 64) {
+        rejected.push(bytes.length);
+        throw new DOMException('Invalid attribute value length', 'InvalidModificationError');
+      }
+      accepted.push(bytes.length);
+      received.push(...bytes);
+    }
+  }, new AbortController().signal);
+  await writer.write(source);
+  assert.deepEqual(received, [...source]);
+  assert.deepEqual(rejected, [244, 128]);
+  assert.deepEqual(accepted, [244, 64, 64, 64, 64, 64, 56]);
+  assert.equal(writer.triedLargeWrite, true);
+  accepted.length = 0;
+  await writer.write(new Uint8Array(129));
+  assert.deepEqual(accepted, [64, 64, 1]);
+});
+
+test('a write-only badge uses an observed notification size, and a conservative retry stays at 20', async () => {
+  const lengths = [];
+  const characteristic = {
+    properties: { writeWithoutResponse: true },
+    async writeValueWithoutResponse(bytes) { lengths.push(bytes.length); }
+  };
+  const signal = new AbortController().signal;
+  const writer = createPayloadWriter(characteristic, signal);
+  await writer.write(new Uint8Array(47));
+  writer.observeNotification(80);
+  await writer.write(new Uint8Array(161));
+  assert.deepEqual(lengths, [20, 20, 7, 80, 80, 1]);
+  lengths.length = 0;
+  const conservative = createPayloadWriter(characteristic, signal, true);
+  conservative.observeNotification(244);
+  await conservative.write(new Uint8Array(48));
+  assert.deepEqual(lengths, [20, 20, 8]);
+  assert.equal(conservative.triedLargeWrite, false);
+});
+
+test('bulk transport issues one write at a time and never replays an ambiguous failure', async () => {
+  const lengths = [];
+  const first = Promise.withResolvers();
+  const writer = createPayloadWriter({
+    properties: { write: true },
+    async writeValueWithResponse(bytes) {
+      lengths.push(bytes.length);
+      if (lengths.length === 1) return first.promise;
+      throw new DOMException('Connection lost', 'NetworkError');
+    }
+  }, new AbortController().signal);
+  const result = writer.write(new Uint8Array(700));
+  assert.deepEqual(lengths, [244]);
+  first.resolve();
+  await assert.rejects(result, { name: 'NetworkError' });
+  assert.deepEqual(lengths, [244, 244]);
+});
+
+test('aborting an outstanding payload stops every later fragment', async () => {
+  const controller = new AbortController();
+  let attempts = 0;
+  const writer = createPayloadWriter({
+    properties: { write: true },
+    writeValueWithResponse() { attempts++; return new Promise(() => {}); }
+  }, controller.signal);
+  const result = writer.write(new Uint8Array(512));
+  controller.abort(new Error('수업 전송 취소'));
+  await assert.rejects(result, /수업 전송 취소/);
+  assert.equal(attempts, 1);
+});
+
+// A badge that negotiates 490-byte RCSP blocks, asks for byte ranges, then
+// requests the final filename. Each new link starts a new receiver and handshake.
+function transferringBadge(file, onPacket = () => {}) {
+  const sessions = [];
+  let receive;
+  const peer = badge({ onWrite(op, notify) {
+    if (op !== 0x60) return;
+    const session = { bytes: new Uint8Array(file.length), offset: 0, committed: false };
+    sessions.push(session);
+    receive = mediaReceiver(session);
+    notify(0x61, [0]);
+  } });
+  function mediaReceiver(session) {
+    const decode = frameReader(false), auth = new BadgeAuth();
+    const notify = bytes => peer.mediaRead.notify(bytes);
+    let authenticated = false, first = true, queued = [], windowEnd = 0;
+    function nextRange() {
+      if (session.offset === file.length) return notify(command(0x20, 12, []));
+      const length = Math.min(1960, file.length - session.offset);
+      windowEnd = session.offset + length;
+      notify(command(0x1d, 10, [0, ...u16(length), ...u32(session.offset)]));
+    }
+    return fragment => {
+      if (!authenticated && fragment.length <= 17 && fragment[0] <= 2) {
+        first = false;
+        for (const bytes of queued) queueMicrotask(() => notify(bytes));
+        queued = [];
+        auth.handlerAuth(peer.device.id, fragment.slice().buffer);
+        return;
+      }
+      for (const packet of decode(fragment)) {
+        if (!packet.request) {
+          if (packet.op === 0x20) {
+            session.name = String.fromCharCode(...packet.data).split('\0')[0];
+            onPacket('naming', session, sessions.length, peer.device);
+            if (peer.device.gatt.connected) notify(command(0x1c, 13, [0]));
+          } else if (packet.op === 0x1c) session.committed = true;
+          continue;
+        }
+        if (packet.op === 6) {
+          auth.startAuth(peer.device.id, {
+            onSendData(_id, buffer) {
+              const bytes = new Uint8Array(buffer);
+              if (first) queued.push(bytes); else queueMicrotask(() => notify(bytes));
+            },
+            onAuthSuccess() { authenticated = true; },
+            onAuthFailed() { assert.fail('mutual authentication'); }
+          });
+          continue;
+        }
+        assert.ok(authenticated);
+        if (packet.op === 1) {
+          const block = packet.data.slice(4);
+          assert.equal(crc16(block), packet.data[2] * 256 + packet.data[3]);
+          session.bytes.set(block, session.offset);
+          session.offset += block.length;
+          onPacket('data', session, sessions.length, peer.device);
+          if (peer.device.gatt.connected && session.offset === windowEnd) nextRange();
+          continue;
+        }
+        const replies = {
+          7: [0xff,14,2,4,0,0,0,0,0,0,0,0,0,0,0,5],
+          0x21: [], 0x27: [1], 0x1b: u16(490)
+        };
+        if (packet.op === 0x1b) {
+          session.temporary = String.fromCharCode(...packet.data.slice(6)).split('\0')[0];
+          assert.equal(crc16(file), packet.data[4] * 256 + packet.data[5]);
+        }
+        notify(response(packet.op, packet.seq, replies[packet.op]));
+        if (packet.op === 0x1b) nextRange();
+      }
+    };
+  }
+  peer.media.write = fragment => receive(fragment);
+  return { device: peer.device, sessions };
+}
+
+test('a long file advances past four minutes of simulated radio time and commits once', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const file = Uint8Array.from({ length: 40000 }, (_, i) => i % 247);
+  let radioMs = 0;
+  const {device, sessions} = transferringBadge(file, kind => {
+    if (kind === 'data') { radioMs += 5000; t.mock.timers.tick(5000); }
+  });
+  const result = uploadExpression(device, async () => file, () => {}, new AbortController().signal);
+  // Let the explicit 50ms authentication turn-around run on the simulated clock.
+  await new Promise(setImmediate);
+  t.mock.timers.tick(50);
+  const stats = await result;
+  assert.ok(radioMs > 4 * 60000);
+  assert.equal(stats.byteLength, file.length);
+  assert.equal(sessions.length, 1);
+  assert.ok(sessions[0].committed);
+  assert.deepEqual(sessions[0].bytes, file);
+});
+
+test('a mid-file disconnect reconnects once, reuses the prepared file and commits the full bytes', async () => {
+  const file = Uint8Array.from({ length: 12000 }, (_, i) => i % 247);
+  const {device, sessions} = transferringBadge(file, (kind, current, number, peer) => {
+    if (number === 1 && kind === 'data' && current.offset >= 4410) peer.gatt.disconnect();
+  });
+  const stages = [];
+  let encodes = 0;
+  const stats = await uploadExpression(device, async () => { encodes++; return file; },
+    (stage, percent) => stages.push([stage, percent]), new AbortController().signal);
+  assert.ok(stages.some(([, percent]) => percent > 0 && percent < 100));
+  assert.ok(stages.some(([stage]) => stage.includes('재전송')));
+  assert.equal(stats.retried, true);
+  assert.equal(encodes, 1);
+  assert.equal(sessions.length, 2);
+  assert.equal(sessions[0].temporary, sessions[1].temporary);
+  assert.equal(sessions[0].committed, false);
+  assert.equal(sessions[1].committed, true);
+  assert.deepEqual(sessions[1].bytes, file);
+});
+
+test('a link lost during the final filename write never starts another upload', async () => {
+  const file = new Uint8Array(2400);
+  const {device, sessions} = transferringBadge(file, (kind, current, number, peer) => {
+    if (kind === 'naming') peer.gatt.disconnect();
+  });
+  await assert.rejects(uploadExpression(device, async () => file, () => {}, new AbortController().signal), /앨범/);
+  assert.equal(sessions.length, 1);
+  assert.ok(sessions[0].name.endsWith('.AVI'));
 });

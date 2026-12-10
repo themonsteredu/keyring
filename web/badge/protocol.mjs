@@ -89,9 +89,10 @@ function storageHandle(info) {
   throw new Error('배지의 사진 저장 공간을 열 수 없어요.');
 }
 
-function shortName(ext) {
+export function mediaFileNames() {
   const value = crypto.getRandomValues(new Uint32Array(1))[0];
-  return 'M' + value.toString(16).padStart(8, '0').slice(-7).toUpperCase() + '.' + ext;
+  const stem = 'M' + value.toString(16).padStart(8, '0').slice(-7).toUpperCase();
+  return { temporary: stem + '.TMP', final: stem + '.AVI' };
 }
 
 // Track acknowledged requests as ranges: some badges re-read their header.
@@ -105,7 +106,7 @@ function addCoveredRange(ranges, start, end) {
   return merged;
 }
 
-export async function sendFile(io, bytes, progress) {
+export async function sendFile(io, bytes, progress, names = mediaFileNames()) {
   if (!(bytes instanceof Uint8Array) || bytes.length === 0 || bytes.length > 8 * 1024 * 1024) {
     throw new Error('배지에 담을 그림의 크기를 확인해 주세요.');
   }
@@ -123,12 +124,14 @@ export async function sendFile(io, bytes, progress) {
   await exchange(0x21, [0]);
   const capabilities = await exchange(0x27, [0,...handle,1]);
   const usesCRC = capabilities.at(-1) === 1;
-  const tempName = new TextEncoder().encode(shortName('TMP'));
+  const tempName = new TextEncoder().encode(names.temporary);
   const start = await exchange(0x1b, [...u32(bytes.length), ...u16(crc16(bytes)), ...tempName, 0]);
   const chunkSize = read16(start, 0);
   if (!Number.isInteger(chunkSize) || chunkSize < 1 || chunkSize > 4096) throw new Error('배지에서 전송 크기를 확인하지 못했어요.');
 
+  const writeData = io.writeData || ((data) => io.write(data));
   let covered = [];
+  let coveredBytes = 0;
   let named = false;
   let complete = false;
   for (;;) {
@@ -140,7 +143,8 @@ export async function sendFile(io, bytes, progress) {
       return;
     }
     if (packet.op === 0x20) {
-      const name = new TextEncoder().encode(shortName('AVI'));
+      io.onNaming?.();
+      const name = new TextEncoder().encode(names.final);
       await io.write(response(packet.op, packet.seq, [...name, 0, 0]));
       named = true;
       continue;
@@ -154,11 +158,15 @@ export async function sendFile(io, bytes, progress) {
     for (let pos = startByte, part = 0; pos < end; pos += chunkSize, part++) {
       const block = bytes.subarray(pos, Math.min(pos + chunkSize, end));
       const checksum = usesCRC ? u16(crc16(block)) : [];
-      await io.write(command(1, next(), [0x1d, part & 255, ...checksum, ...block], false));
+      await writeData(command(1, next(), [0x1d, part & 255, ...checksum, ...block], false));
+      covered = addCoveredRange(covered, pos, pos + block.length);
+      const total = covered.reduce((sum, [lo, hi]) => sum + hi - lo, 0);
+      if (total > coveredBytes) {
+        coveredBytes = total;
+        io.onNewBytes?.();
+      }
     }
-    covered = addCoveredRange(covered, startByte, end);
-    const total = covered.reduce((sum, [lo, hi]) => sum + hi - lo, 0);
-    complete = total === bytes.length;
-    progress(Math.floor(100 * total / bytes.length));
+    complete = coveredBytes === bytes.length;
+    progress(Math.floor(100 * coveredBytes / bytes.length));
   }
 }

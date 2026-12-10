@@ -69,3 +69,23 @@ test('devices without a native save picker keep their Bluetooth action', async (
   await expect(page.locator('#usb-save')).toBeHidden();
   await expect(page.locator('#send')).toBeEnabled();
 });
+
+test('Windows offers the AutoPlay settings page on request while USB saving remains available', async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'userAgentData', { configurable: true, value: { platform: 'Windows' } });
+    window.showSaveFilePicker = async () => { throw new DOMException('Cancelled', 'AbortError'); };
+  });
+  await page.goto('/badge/');
+  await expect(page.locator('#usb-save')).toBeEnabled();
+  await page.locator('#usb-autoplay summary').click();
+  await expect(page.getByRole('link', { name: 'Windows 자동 실행 설정 열기' })).toHaveAttribute('href', 'ms-settings:autoplay');
+  await expect(page.locator('#usb-autoplay')).toContainText('다른 이동식 USB에도 적용');
+});
+
+test('USB AutoPlay guidance stays hidden on a tablet', async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'userAgentData', { configurable: true, value: { platform: 'Android' } });
+  });
+  await page.goto('/badge/');
+  await expect(page.locator('#usb-autoplay')).toBeHidden();
+});

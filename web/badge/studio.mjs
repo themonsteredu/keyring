@@ -49,7 +49,7 @@ function controlsChanged() {
   origin=performance.now(); lastPhase=-1;
   el('progress').hidden=true;
   const connectHint = canSaveToDrive
-    ? '케이블을 꽂았다면 USB 드라이브에 저장을 눌러 주세요.'
+    ? 'USB로 연결했다면 ‘USB 드라이브에 저장’을 누르고 키링의 BAG 폴더를 선택해 주세요.'
     : '키링에서 블루투스 연결 화면을 열고 보내 주세요.';
   status(mode==='photo' && !image?'먼저 사진이나 그림을 골라 주세요.':connectHint);
   previewTitle(); display(true); enable();
@@ -149,13 +149,13 @@ el('usb-save').addEventListener('click', async () => {
   el('progress').hidden = true;
   enable();
   try {
-    status('저장 창에서 내 PC → 키링의 USB 드라이브 → 영상이 있는 폴더를 선택해 주세요.');
+    status('저장 창에서 내 PC → 키링의 USB 드라이브 → BAG 폴더를 열고 저장을 눌러 주세요.');
     const name = await saveExpressionToDrive(design, controller.signal, showStage);
     status(name + ' 저장 완료. 키링 드라이브를 안전하게 꺼낸 뒤 키링 화면에서 재생을 확인해 주세요.');
   } catch (err) {
     if (err.name === 'AbortError') status('USB 저장을 취소했어요.');
     else if (err.name === 'NotAllowedError' || err.name === 'SecurityError') {
-      status('선택한 위치에 쓸 수 없어요. 키링의 미디어 폴더를 선택하고 저장을 허용해 주세요.', true);
+      status('선택한 위치에 쓸 수 없어요. 키링 드라이브의 BAG 폴더를 선택하고 저장을 허용해 주세요.', true);
     } else if (err instanceof DOMException) {
       status('파일 저장을 마치지 못했어요. USB 연결과 남은 공간을 확인해 주세요.', true);
     } else status(err.message || 'USB 저장을 마치지 못했어요.', true);

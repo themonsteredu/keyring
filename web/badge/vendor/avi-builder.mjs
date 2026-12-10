@@ -81,6 +81,14 @@ function makeList(type, ...children) {
     const inner = concat(FOURCC(type), ...children);
     return concat(FOURCC('LIST'), u32le(inner.length), inner);
 }
+function pcmStream(sampleRate, samples, suggestedSize) {
+    const align = 2; // mono, signed 16-bit little-endian PCM
+    const header = concat(FOURCC('auds'), u32le(0), u32le(0), u16le(0), u16le(0),
+        u32le(0), u32le(align), u32le(sampleRate * align), u32le(0), u32le(samples),
+        u32le(suggestedSize), u32le(0xffffffff), u32le(align), new Uint8Array(8));
+    const format = concat(u16le(1), u16le(1), u32le(sampleRate), u32le(sampleRate * align), u16le(align), u16le(16));
+    return makeList('strl', makeChunk('strh', header), makeChunk('strf', format));
+}
 export function buildMjpgAvi(rawFrames, options = {}) {
     const width = options.width ?? 368;
     const height = options.height ?? 368;
@@ -90,7 +98,12 @@ export function buildMjpgAvi(rawFrames, options = {}) {
     const usecPerFrame = Math.round(1_000_000 / fps);
     const maxFrameSize = frames.reduce((m, f)=>Math.max(m, f.length), 0);
     const totalFrames = frames.length;
-    const avihData = concat(u32le(usecPerFrame), u32le(25000), u32le(0), u32le(0x0910), u32le(totalFrames), u32le(0), u32le(1), u32le(0x00100000), u32le(width), u32le(height), new Uint8Array(16));
+    const audio = options.audio;
+    const sampleRate = options.sampleRate;
+    if (audio && (!(audio instanceof Int16Array) || !Number.isInteger(sampleRate) || sampleRate <= 0 ||
+        audio.length !== Math.round(totalFrames * sampleRate / fps))) throw new Error('영상과 목소리의 길이를 맞추지 못했어요.');
+    const bytesPerSecond = audio ? maxFrameSize * fps + sampleRate * 2 : 25000;
+    const avihData = concat(u32le(usecPerFrame), u32le(bytesPerSecond), u32le(0), u32le(0x0910), u32le(totalFrames), u32le(0), u32le(audio ? 2 : 1), u32le(0x00100000), u32le(width), u32le(height), new Uint8Array(16));
     const avih = makeChunk('avih', avihData);
     const strhData = concat(FOURCC('vids'), FOURCC('MJPG'), u32le(0), u16le(0), u16le(0), u32le(0), u32le(1), u32le(fps), u32le(0), u32le(totalFrames), u32le(maxFrameSize), u32le(0xffffffff), u32le(0), u16le(0), u16le(0), u16le(width), u16le(height));
     const strh = makeChunk('strh', strhData);
@@ -106,7 +119,9 @@ export function buildMjpgAvi(rawFrames, options = {}) {
     const vprpData = concat(u32le(0), u32le(0), u32le(fps), u32le(width), u32le(height), u32le(1 | 1 << 16), u32le(width), u32le(height), u32le(1), u32le(width), u32le(height), u32le(width), u32le(height), u32le(0), u32le(0), u32le(0), u32le(0));
     const vprp = makeChunk('vprp', vprpData);
     const junkPad = makeChunk('JUNK', new Uint8Array(260));
-    const hdrl = makeList('hdrl', avih, strl, vprp, junkPad);
+    const streams = [strl];
+    if (audio) streams.push(pcmStream(sampleRate, audio.length, Math.ceil(sampleRate / fps) * 2));
+    const hdrl = makeList('hdrl', avih, ...streams, vprp, junkPad);
     const isftStr = 'AviBuilder\0';
     const isftBytes = new Uint8Array(isftStr.length);
     for(let i = 0; i < isftStr.length; i++)isftBytes[i] = isftStr.charCodeAt(i);
@@ -117,16 +132,26 @@ export function buildMjpgAvi(rawFrames, options = {}) {
     const junkPadSize = Math.max(0, targetMoviOffset - headerSoFar - 8);
     const junkAlign = makeChunk('JUNK', new Uint8Array(junkPadSize));
     const moviChildren = [];
-    for (const frame of frames){
-        moviChildren.push(makeChunk('00dc', frame));
-    }
-    const movi = makeList('movi', ...moviChildren);
     const idx1Entries = [];
     let moviDataOffset = 4;
-    for (const frame of frames){
-        idx1Entries.push(concat(FOURCC('00dc'), u32le(0x10), u32le(moviDataOffset), u32le(frame.length)));
-        moviDataOffset += 8 + frame.length + (frame.length & 1);
+    function addPacket(id, data) {
+        const chunk = makeChunk(id, data);
+        moviChildren.push(chunk);
+        idx1Entries.push(concat(FOURCC(id), u32le(0x10), u32le(moviDataOffset), u32le(data.length)));
+        moviDataOffset += chunk.length;
     }
+    frames.forEach((frame, index) => {
+        addPacket('00dc', frame);
+        if (audio) {
+            const start = Math.round(index * sampleRate / fps);
+            const end = Math.round((index + 1) * sampleRate / fps);
+            const packet = new Uint8Array((end - start) * 2);
+            const view = new DataView(packet.buffer);
+            for (let i = start; i < end; i++) view.setInt16((i - start) * 2, audio[i], true);
+            addPacket('01wb', packet);
+        }
+    });
+    const movi = makeList('movi', ...moviChildren);
     const idx1 = makeChunk('idx1', concat(...idx1Entries));
     const riffContent = concat(FOURCC('AVI '), hdrl, info, junkAlign, movi, idx1);
     return concat(FOURCC('RIFF'), u32le(riffContent.length), riffContent);

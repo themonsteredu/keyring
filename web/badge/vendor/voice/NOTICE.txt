@@ -1,0 +1,12 @@
+eSpeak NG and the Echogarden Emscripten port, released under GPL-3.0.
+The voice engine runs as a separate local worker. Version 0.3.5.
+
+Upstream sources and build instructions:
+https://github.com/echogarden-project/espeak-ng-emscripten
+https://github.com/echogarden-project/espeak-ng/tree/fork
+https://www.npmjs.com/package/@echogarden/espeak-ng-emscripten/v/0.3.5
+
+This distribution retains the Korean and English fallback dictionaries and
+shared phoneme data. The JavaScript engine is unchanged apart from its data
+file index. Reproduce the subset with tools/vendor_badge_voice.py.
+The license is included in COPYING.txt.

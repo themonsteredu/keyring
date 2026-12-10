@@ -13,7 +13,7 @@ export async function saveExpressionToDrive(design, signal, onStage) {
   if (!/\.avi$/i.test(file.name)) throw new Error('파일 이름 끝에 .AVI를 붙여 주세요.');
   signal.throwIfAborted();
   onStage('표정을 키링용 영상으로 만드는 중');
-  const bytes = await encodeExpression(design, { width: 368, height: 368 });
+  const bytes = await encodeExpression(design, { width: 368, height: 368 }, signal);
   signal.throwIfAborted();
   onStage('선택한 위치에 저장하는 중');
   const writer = await file.createWritable();

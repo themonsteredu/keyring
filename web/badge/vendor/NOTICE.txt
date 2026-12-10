@@ -9,6 +9,7 @@ The original SDK is unmodified inside an ES module wrapper. The application
 uses its public Auth API. See JIE-LI-LICENSE.txt.
 
 avi-builder.mjs is the video container writer from Manaiakalani/auracast,
-web/src/avi-builder.ts. Only TypeScript erasure and module formatting were applied.
+web/src/avi-builder.ts. Adaptations include ES module formatting and an
+optional interleaved mono PCM stream for speech programs.
 https://github.com/Manaiakalani/auracast
 See AVI-LICENSE.txt.

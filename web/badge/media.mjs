@@ -1,5 +1,7 @@
 import { drawGlow, glowFrames, glowFps } from './glow.mjs';
 import { buildMjpgAvi } from './vendor/avi-builder.mjs';
+import { makeSequence } from './sequence.mjs';
+import { audioRate } from './voice.mjs';
 
 export const phases = [0, 0, 8, 12, 14, 16, 20, 24, 28];
 const backgrounds = { happy: '#bfead9', excited: '#ffd5a0', sleepy: '#d9d6ef', sad: '#c5dfed', angry: '#f8c1b6', love: '#ffd6df' };
@@ -49,21 +51,80 @@ export function paint(canvas, design, phase = 0) {
   }
 }
 
-export async function encodeExpression(design, { width, height }) {
+function captionLines(ctx, text, width) {
+  const lines = [];
+  let line = '';
+  for (const letter of Array.from(text)) {
+    if (line && ctx.measureText(line + letter).width > width) {
+      const split = line.lastIndexOf(' ');
+      if (split > line.length / 2) {
+        lines.push(line.slice(0, split));
+        line = line.slice(split + 1);
+      } else { lines.push(line); line = ''; }
+    }
+    line = (line + letter).trimStart();
+  }
+  if (line) lines.push(line);
+  return lines;
+}
+
+export function drawSequenceFrame(canvas, part, index) {
+  drawGlow(canvas, part.emotion, index);
+  if (!part.text) return;
+  const ctx = canvas.getContext('2d');
+  const { width, height } = canvas;
+  ctx.save();
+  let size = Math.round(height * .061);
+  let lines;
+  do {
+    ctx.font = '600 ' + size + 'px "Apple SD Gothic Neo","Malgun Gothic","Noto Sans CJK KR",sans-serif';
+    lines = captionLines(ctx, part.text, width * .64);
+    if (lines.length <= 2 || size <= 8) break;
+    size--;
+  } while (true);
+  ctx.fillStyle = '#f4f8ff';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  lines.forEach((line, i) => ctx.fillText(line, width / 2, height * .775 + (i - (lines.length - 1) / 2) * size * 1.23));
+  ctx.restore();
+}
+
+async function jpeg(canvas) {
+  const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.78));
+  if (!blob || blob.type !== 'image/jpeg') throw new Error('이 브라우저에서 그림을 배지 형식으로 바꾸지 못했어요.');
+  return new Uint8Array(await blob.arrayBuffer());
+}
+
+export async function encodeExpression(design, { width, height }, signal) {
   const canvas = document.createElement('canvas');
   canvas.width = width;
   canvas.height = height;
   const frames = [];
   const cache = new Map();
+  if (design.program) {
+    const timeline = await makeSequence(design.program, { signal });
+    for (const part of timeline.segments) {
+      for (let i = 0; i < part.frames; i++) {
+        signal?.throwIfAborted();
+        const phase = (part.start + i) % glowFrames;
+        const key = JSON.stringify([part.emotion, part.text, phase]);
+        if (!cache.has(key)) {
+          drawSequenceFrame(canvas, part, phase);
+          cache.set(key, await jpeg(canvas));
+        }
+        frames.push(cache.get(key));
+      }
+    }
+    return buildMjpgAvi(frames, { width, height, fps: glowFps, audio: timeline.audio, sampleRate: audioRate });
+  }
   const glow = !design.image && design.eye === 'glow';
   const sequence = design.image ? [0,0,0] : glow ? Array.from({length:glowFrames}, (_,i)=>i) : phases;
   for (const phase of sequence) {
+    signal?.throwIfAborted();
     const key = design.image ? 'photo' : glow ? phase : design.frames[phase];
     if (!cache.has(key)) {
       paint(canvas, design, phase);
-      const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.78));
-      if (!blob || blob.type !== 'image/jpeg') throw new Error('이 브라우저에서 그림을 배지 형식으로 바꾸지 못했어요.');
-      cache.set(key, new Uint8Array(await blob.arrayBuffer()));
+      cache.set(key, await jpeg(canvas));
     }
     frames.push(cache.get(key));
   }

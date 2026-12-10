@@ -256,6 +256,11 @@ class Handler(SimpleHTTPRequestHandler):
                 with self.server.device.lock:
                     return self.reply(200, self.server.device.state())
             return self.reply(404, {"ok": False, "error": "기기가 연결되지 않았어요."})
+        page = self.path.partition("?")[0]
+        if page == "/oled":
+            self.path = "/index.html"
+        elif not self.server.device and page == "/":
+            self.path = "/badge/index.html"
         return super().do_GET()
 
     def do_POST(self):

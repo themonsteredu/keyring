@@ -6,26 +6,38 @@
   <meta name="theme-color" content="#f7f7f2">
   <title>내 표정 키링 · 키링 스튜디오</title>
   <link rel="stylesheet" href="/badge/studio.css">
+  <script defer src="/vendor/blockly/blockly_compressed.js"></script>
+  <script defer src="/vendor/blockly/ko.js"></script>
   <script type="module" src="/badge/studio.mjs"></script>
 </head>
 <body>
-  <header><a href="/">키링 스튜디오</a><span>원형 배지 E01</span></header>
+  <header><a href="/">키링 스튜디오</a><nav><span>원형 배지 E01</span><a href="/oled">OLED 키링</a></nav></header>
   <main>
     <h1>내 표정 키링</h1>
     <div class="layout">
       <section class="preview" aria-label="원형 배지 미리보기">
-        <div class="preview-label">미리보기</div>
+        <div class="preview-label">내 키링</div>
         <div class="bezel"><canvas id="face" width="368" height="368" aria-label="키링에 표시할 그림"></canvas></div>
-        <p id="caption">하늘색 눈과 분홍 눈</p>
+        <p id="caption">행복한 눈</p>
       </section>
       <section class="editor" aria-label="표정 만들기">
         <fieldset id="controls">
-          <legend>키링에 담을 그림</legend>
-          <div class="tabs" role="group" aria-label="그림 종류">
-            <button type="button" id="preset-tab" aria-pressed="true">움직이는 표정</button>
+          <legend class="sr-only">키링 만들기</legend>
+          <div class="tabs" role="group" aria-label="만들기 도구">
+            <button type="button" id="code-tab" aria-pressed="true">블록 코딩</button>
+            <button type="button" id="preset-tab" aria-pressed="false">움직이는 표정</button>
             <button type="button" id="photo-tab" aria-pressed="false">내 그림·사진</button>
           </div>
-          <div id="preset-panel">
+          <div id="code-panel">
+            <div id="badge-workspace" aria-label="표정과 말하기 블록 편집기"></div>
+            <div class="playbar">
+              <button type="button" id="run-code">▶ 실행</button>
+              <button type="button" id="stop-code" disabled>멈추기</button>
+              <label><input type="checkbox" id="voice-on" checked>미리보기 소리</label>
+            </div>
+            <p id="code-status" role="status">말하기 블록의 흰색 글자 칸을 눌러 내 대사를 써 보세요.</p>
+          </div>
+          <div id="preset-panel" hidden>
             <div id="moods" role="group" aria-label="표정"></div>
             <label class="eyes">눈 모양<select id="eyes"><option value="glow">빛나는 로봇 눈</option><option value="rabbit">말랑눈</option><option value="cat">초롱눈</option><option value="bear">웃음눈</option><option value="turtle">콩알눈</option><option value="monster">네모눈</option></select></label>
           </div>

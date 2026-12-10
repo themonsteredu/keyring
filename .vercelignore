@@ -2,3 +2,5 @@
 !web
 !web/**
 !vercel.json
+!tools/
+!tools/prepare_badge_voice.py

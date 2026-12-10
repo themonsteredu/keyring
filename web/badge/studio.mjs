@@ -6,6 +6,7 @@ import { createBadgeEditor } from './blocks.mjs';
 import { createPlayer } from './player.mjs';
 import { feelings } from './sequence.mjs';
 import { createRecorder } from './recorder.mjs';
+import { voiceLoadMessage } from './voice.mjs';
 
 const el = (id) => document.getElementById(id);
 const oldMoods = Object.fromEntries(Object.entries(feelings).map(([key, value]) => [key, value.label]));
@@ -25,13 +26,16 @@ const player = createPlayer({
     el('caption').textContent = part.text || feelings[part.emotion].label;
   },
   onState(state) {
-    const messages = { preparing:'목소리를 준비하고 있어요…', playing:'블록 순서대로 실행하고 있어요.',
-      captions:'이 브라우저에서는 자막으로 미리 보여요. 저장 영상에는 목소리도 들어가요.', done:'실행을 마쳤어요.' };
+    const messages = { preparing:'목소리를 준비하고 있어요…', loadingVoice: voiceLoadMessage, playing:'블록 순서대로 실행하고 있어요.',
+      looping:'연속 재생 중이에요. 멈추기를 누르면 끝나요.', captions:'이 브라우저에서는 자막으로 미리 보여요. 저장 영상에는 목소리도 들어가요.', done:'실행을 마쳤어요.' };
     codeStatus(messages[state]);
     if (state === 'done') { keepLastFrame = true; editor?.highlight(null); }
     el('stop-code').disabled = state === 'done';
   }
 });
+const loopSwitch = el('loop-code');
+player.setLoop(loopSwitch.checked);
+loopSwitch.addEventListener('change', () => player.setLoop(loopSwitch.checked));
 const capable = Boolean(window.isSecureContext && navigator.bluetooth?.requestDevice);
 const canSaveToDrive = window.isSecureContext && typeof window.showSaveFilePicker === 'function';
 el('usb-save').hidden = !canSaveToDrive;
@@ -52,7 +56,7 @@ function stopCode() {
   el('stop-code').disabled = true;
 }
 function selection() {
-  if (mode === 'code') return { program: editor.read() };
+  if (mode === 'code') return { program: editor.read(), voice: el('speech-style').value };
   return { eye:eye.value, emotion:mood, frames:atlas?.data[eye.value+':'+mood],
     image:mode==='photo'?image:null, zoom:Number(el('zoom').value), x:Number(el('shift-x').value), y:Number(el('shift-y').value) };
 }
@@ -144,11 +148,15 @@ for (const tab of tabs) el(tab+'-tab').addEventListener('click', () => selectTab
 el('run-code').addEventListener('click', async () => {
   recorder?.stopListening();
   stopCode();
-  try { await player.run(editor.read()); }
+  try { await player.run(editor.read(), el('speech-style').value); }
   catch (error) { stopCode(); previewTitle(); display(true); codeStatus(error.message, true); }
 });
 el('stop-code').addEventListener('click', () => {
   stopCode(); previewTitle(); display(true); codeStatus('실행을 멈췄어요.');
+});
+el('speech-style').addEventListener('change', () => {
+  stopCode(); previewTitle(); display(true);
+  codeStatus(el('speech-style').selectedOptions[0].text + '로 대사를 읽어요. 실행을 눌러 들어 보세요.');
 });
 el('voice-on').addEventListener('change', () => player.mute(!el('voice-on').checked));
 el('picture').addEventListener('change',async(event)=>{
@@ -196,7 +204,7 @@ el('send').addEventListener('click',async()=>{
     showStage('목록에서 내 E01을 선택해 주세요');
     const device=await chooseBadge();
     el('cancel').hidden=false;
-    await uploadExpression(device,(size)=>encodeExpression(design,size,controller.signal),showStage,controller.signal);
+    await uploadExpression(device,(size)=>encodeExpression(design,size,controller.signal,() => status(voiceLoadMessage)),showStage,controller.signal);
     status('전송 완료! E01 화면에서 내 표정을 확인해 보세요.');
   } catch(err) {
     let message=err.message;

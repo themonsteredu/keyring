@@ -1,0 +1,11 @@
+The seven Korean speech clips and the custom-sentence voice use Supertone
+Supertonic 3, speaker F2. The weights and voice style are distributed under
+the model's Open RAIL-M license (including the use restrictions in
+Attachment A). The browser reads with this model locally when asked.
+
+Original model: https://huggingface.co/Supertone/supertonic-3
+Mixed INT8 quantization by askurios8, pinned in tools/prepare_badge_voice.py:
+https://huggingface.co/askurios8/supertonic-3-int8
+Inference adapted from https://github.com/supertone-inc/supertonic (MIT).
+The browser runtime is Microsoft ONNX Runtime Web 1.23.2 (MIT).
+Model and software licenses are supplied in this directory.

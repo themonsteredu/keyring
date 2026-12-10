@@ -1,10 +1,14 @@
 import { BadgeAuth } from './vendor/jl-auth.mjs';
-import { bindPayload, command, frameReader, normalRequest, pictureSize, sendFile } from './protocol.mjs';
+import { bindPayload, command, frameReader, mediaFileNames, normalRequest, pictureSize, sendFile } from './protocol.mjs';
 
 const uuid = (suffix) => 'c2e6fd' + suffix + '-e966-1000-8000-bef9c223df6a';
 const services = [uuid('00'), 0xfd00, 0xae00];
 const stageTimeout = 18000;
 const approvalTimeout = 30000;
+const activityTimeout = 240000;
+const requestTimeout = 60000;
+const saveTimeout = 90000;
+const payloadSizes = [244, 128, 64, 32, 20];
 
 const hex = (value) => value.toString(16).toUpperCase().padStart(2, '0');
 const commandAck = (packet, op) =>
@@ -22,7 +26,7 @@ function abortable(promise, signal, timeout = stageTimeout, timeoutMessage) {
   let timer, cancel;
   const stopped = new Promise((_, reject) => {
     cancel = () => reject(signal.reason || new Error('연결이 끊겼어요.'));
-    timer = setTimeout(() => reject(new Error(timeoutMessage || '배지 응답을 기다리다 연결이 끝났어요. 배지를 깨우고 다시 보내 주세요.')), timeout);
+    timer = setTimeout(() => reject(new DOMException(timeoutMessage || '배지 응답을 기다리다 연결이 끝났어요. 배지를 깨우고 다시 보내 주세요.', 'TimeoutError')), timeout);
     signal.addEventListener('abort', cancel, { once: true });
   });
   return Promise.race([promise, stopped]).finally(() => {
@@ -62,13 +66,53 @@ async function writeBytes(characteristic, bytes, signal) {
   const method = withReply ? characteristic.writeValueWithResponse : characteristic.writeValueWithoutResponse;
   const send = method || characteristic.writeValue;
   if (!send) throw new Error('이 브라우저에서 배지에 쓸 수 없어요.');
-  // Web Bluetooth does not expose the negotiated ATT MTU. Reassemble the
-  // larger media packets on the badge across standard 20-byte GATT writes.
+  // Keep pairing, authentication and storage commands on baseline ATT writes.
   for (let i = 0; i < bytes.length; i += 20) {
     signal.throwIfAborted?.();
     if (signal.aborted) throw signal.reason;
     await abortable(send.call(characteristic, bytes.subarray(i, i + 20)), signal);
   }
+}
+
+// The RCSP file block size and the ATT write size are independent.
+// Only payloads requested by the badge reach this writer. Keep one write in
+// flight so that the receiver sees the same byte stream at every ATT size.
+export function createPayloadWriter(characteristic, signal, conservative = false) {
+  const confirmed = characteristic.properties.write && characteristic.writeValueWithResponse;
+  const unconfirmed = characteristic.properties.writeWithoutResponse && characteristic.writeValueWithoutResponse;
+  const send = confirmed || unconfirmed;
+  let ceiling = conservative ? 20 : payloadSizes[0];
+  let observed = 20;
+  let triedLargeWrite = false;
+  return {
+    observeNotification(length) {
+      // A single notification on AE02 gives a lower bound on this connection's
+      // ATT payload. A write command has no ATT response to report truncation.
+      observed = Math.max(observed, length);
+    },
+    get triedLargeWrite() { return triedLargeWrite; },
+    async write(bytes) {
+      if (!send) return writeBytes(characteristic, bytes, signal);
+      for (let offset = 0; offset < bytes.length;) {
+        if (signal.aborted) throw signal.reason;
+        const limit = confirmed ? ceiling : Math.min(ceiling, observed);
+        const count = Math.min(limit, bytes.length - offset);
+        if (count > 20) triedLargeWrite = true;
+        try {
+          await abortable(send.call(characteristic, bytes.subarray(offset, offset + count)), signal);
+        } catch (error) {
+          // Only a definite rejection permits retrying the same offset.
+          const sizeRejected = error.name === 'InvalidModificationError' ||
+            /invalid (?:attribute |value )*(?:length|size)|attribute (?:is )?not long/i.test(error.message) ||
+            (confirmed && error.name === 'NotSupportedError');
+          if (signal.aborted || count <= 20 || !sizeRejected) throw error;
+          ceiling = payloadSizes.find(size => size < count);
+          continue;
+        }
+        offset += count;
+      }
+    }
+  };
 }
 
 async function authenticate(characteristic, deviceId, signal, setReceiver) {
@@ -101,7 +145,39 @@ async function authenticate(characteristic, deviceId, signal, setReceiver) {
   } finally { setReceiver(null); }
 }
 
-export async function uploadExpression(device, makeMedia, onStage, externalSignal) {
+// Only a data-phase link failure before naming or possible commit can restart.
+class InterruptedTransfer extends Error {
+  constructor(percent, cause, useSmallWrites) {
+    super('블루투스 전송이 ' + percent + '%에서 끊겼어요. 배지를 가까이 두고 다시 보내 주세요.', { cause });
+    this.useSmallWrites = useSmallWrites;
+  }
+}
+
+export async function uploadExpression(device, makeMedia, onStage, signal) {
+  const names = mediaFileNames();
+  let prepared, preparedSize;
+  async function mediaFor(size, attemptSignal) {
+    if (!prepared || size.width !== preparedSize.width || size.height !== preparedSize.height) {
+      const bytes = await makeMedia(size, attemptSignal);
+      attemptSignal.throwIfAborted();
+      prepared = bytes;
+      preparedSize = size;
+    }
+    return prepared;
+  }
+  try {
+    return await transferOnce(device, mediaFor, onStage, signal, names);
+  } catch (error) {
+    if (!(error instanceof InterruptedTransfer) || signal.aborted) throw error;
+    onStage('중간에 연결이 끊겨 같은 키링에 다시 연결해요. 준비한 영상을 처음부터 보내요');
+    await abortable(new Promise(resolve => setTimeout(resolve, 600)), signal);
+    const retryStage = (stage, percent) => onStage('재전송 · ' + stage, percent);
+    const result = await transferOnce(device, mediaFor, retryStage, signal, names, error.useSmallWrites);
+    return { ...result, retried: true };
+  }
+}
+
+async function transferOnce(device, makeMedia, onStage, externalSignal, names, conservative = false) {
   const stop = new AbortController();
   const signal = stop.signal;
   const cancel = () => stop.abort(externalSignal.reason || new Error('전송을 취소했어요.'));
@@ -115,7 +191,12 @@ export async function uploadExpression(device, makeMedia, onStage, externalSigna
   let receiveAuth = null;
   let mediaModeRequested = false;
   let succeeded = false;
-  const hardLimit = setTimeout(() => stop.abort(new Error('전송 시간이 초과됐어요. 배지 연결을 확인해 주세요.')), 240000);
+  let idleTimer;
+  function markProgress() {
+    clearTimeout(idleTimer);
+    idleTimer = setTimeout(() => stop.abort(new DOMException('전송 진행이 멈췄어요. 배지 연결을 확인해 주세요.', 'TimeoutError')), activityTimeout);
+  }
+  markProgress();
   externalSignal.addEventListener('abort', cancel, { once: true });
   if (externalSignal.aborted) cancel();
   device.addEventListener('gattserverdisconnected', lost);
@@ -178,6 +259,7 @@ export async function uploadExpression(device, makeMedia, onStage, externalSigna
     const rcsp = await abortable(server.getPrimaryService(0xae00), signal);
     const normalWrite = await abortable(normalService.getCharacteristic(uuid('02')), signal);
     const mediaWrite = await abortable(rcsp.getCharacteristic(0xae01), signal);
+    const payload = createPayloadWriter(mediaWrite, signal, conservative);
     for (const suffix of ['01','03']) {
       const channel = await abortable(normalService.getCharacteristic(uuid(suffix)), signal);
       const parse = frameReader(true);
@@ -186,6 +268,7 @@ export async function uploadExpression(device, makeMedia, onStage, externalSigna
     const mediaRead = await abortable(rcsp.getCharacteristic(0xae02), signal);
     const parseMedia = frameReader(false);
     await listen(mediaRead, (bytes) => {
+      payload.observeNotification(bytes.byteLength);
       if (receiveAuth && bytes[0] <= 2) receiveAuth(bytes);
       else parseMedia(bytes).forEach(media.put);
     });
@@ -197,7 +280,8 @@ export async function uploadExpression(device, makeMedia, onStage, externalSigna
     if (info.op === 0xff) throw new Error(`키링에서 화면 정보를 읽지 못했어요. (SC6-${hex(info.data[1])})`);
     const size = pictureSize(info.data);
     onStage('원형 화면에 맞추는 중');
-    const file = await abortable(makeMedia(size), signal);
+    markProgress();
+    const file = await abortable(makeMedia(size, signal), signal, activityTimeout, '키링용 영상을 준비하는 데 시간이 오래 걸려요. 인터넷을 확인하고 다시 보내 주세요.');
     onStage('키링의 그림 전송 모드를 여는 중');
     normal.clear();
     mediaModeRequested = true;
@@ -211,13 +295,34 @@ export async function uploadExpression(device, makeMedia, onStage, externalSigna
     onStage('배지 인증 중');
     await authenticate(mediaWrite, device.id || 'E01', signal, (fn) => { receiveAuth = fn; });
     onStage('그림 전송 중', 0);
-    await sendFile({
-      write: (b) => writeBytes(mediaWrite, b, signal),
-      take: media.take
-    }, file, (percent) => onStage(percent === 100 ? '배지의 저장 확인을 기다리는 중' : '그림 전송 중', percent));
+    let lastPercent = 0, writingData = false, naming = false;
+    const started = performance.now();
+    markProgress();
+    try {
+      await sendFile({
+        write: (b) => writeBytes(mediaWrite, b, signal),
+        writeData: (bytes) => { writingData = true; return payload.write(bytes); },
+        onNewBytes: markProgress,
+        onNaming: () => { naming = true; },
+        take: (match) => media.take(match, naming || lastPercent === 100 ? saveTimeout : requestTimeout)
+      }, file, (percent) => {
+        if (percent <= lastPercent) return;
+        lastPercent = percent;
+        onStage(percent === 100 ? '배지의 저장 확인을 기다리는 중' : '그림 전송 중', percent);
+      }, names);
+    } catch (error) {
+      const linkInterrupted = error.name === 'NetworkError' || error.name === 'TimeoutError' || !device.gatt.connected;
+      if (externalSignal.aborted || !linkInterrupted) throw error;
+      if (naming || lastPercent === 100) {
+        throw new Error('키링의 마지막 저장 응답을 받지 못했어요. 키링 앨범에서 방금 보낸 표정을 확인해 주세요.', { cause: error });
+      }
+      if (!writingData) throw error;
+      throw new InterruptedTransfer(lastPercent, error, payload.triedLargeWrite);
+    }
     succeeded = true;
+    return { byteLength: file.byteLength, elapsedMs: performance.now() - started };
   } finally {
-    clearTimeout(hardLimit);
+    clearTimeout(idleTimer);
     externalSignal.removeEventListener('abort', cancel);
     device.removeEventListener('gattserverdisconnected', lost);
     for (const [channel, handler] of subscriptions) channel.removeEventListener('characteristicvaluechanged', handler);

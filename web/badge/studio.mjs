@@ -39,6 +39,8 @@ loopSwitch.addEventListener('change', () => player.setLoop(loopSwitch.checked));
 const capable = Boolean(window.isSecureContext && navigator.bluetooth?.requestDevice);
 const canSaveToDrive = window.isSecureContext && typeof window.showSaveFilePicker === 'function';
 el('usb-save').hidden = !canSaveToDrive;
+const platform = navigator.userAgentData?.platform || navigator.platform || navigator.userAgent;
+el('usb-autoplay').hidden = !/Windows|^Win(32|64)/i.test(platform);
 const apple = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 
 function status(message, error=false) {
@@ -188,6 +190,24 @@ if (!capable) {
   } else message.textContent=window.isSecureContext?'블루투스 전송은 블루투스가 있는 기기의 Chrome 또는 Edge에서 열어 주세요.':'배지에 연결하려면 HTTPS 수업 주소를 열어 주세요.';
 }
 
+function keepScreenOn(signal) {
+  if (!navigator.wakeLock?.request) return;
+  let lock, requesting = false;
+  async function acquire() {
+    if (document.hidden || signal.aborted || requesting || (lock && !lock.released)) return;
+    requesting = true;
+    try {
+      const next = await navigator.wakeLock.request('screen');
+      if (signal.aborted || document.hidden) await next.release();
+      else lock = next;
+    } catch { /* Transfer also works when the OS declines a wake lock. */ }
+    finally { requesting = false; }
+  }
+  document.addEventListener('visibilitychange', acquire, { signal });
+  signal.addEventListener('abort', () => { lock?.release().catch(() => {}); }, { once: true });
+  acquire();
+}
+
 function showStage(label, percent) {
   el('progress').hidden=percent===undefined;
   if (percent!==undefined) el('progress').value=percent;
@@ -204,14 +224,19 @@ el('send').addEventListener('click',async()=>{
     showStage('목록에서 내 E01을 선택해 주세요');
     const device=await chooseBadge();
     el('cancel').hidden=false;
-    await uploadExpression(device,(size)=>encodeExpression(design,size,controller.signal,() => status(voiceLoadMessage)),showStage,controller.signal);
-    status('전송 완료! E01 화면에서 내 표정을 확인해 보세요.');
+    keepScreenOn(controller.signal);
+    const prepare = (size, signal) => encodeExpression(design, {
+      ...size, jpegQuality: design.image ? 0.78 : 0.58
+    }, signal, () => status(voiceLoadMessage));
+    const { byteLength, elapsedMs, retried } = await uploadExpression(device, prepare, showStage, controller.signal);
+    status('전송 완료! ' + (retried ? '재연결 후 ' : '') + '파일 전송 ' + (elapsedMs / 1000).toFixed(1) + '초 · ' + Math.round(byteLength / 1000) + ' KB');
   } catch(err) {
     let message=err.message;
     if (err.name==='NotFoundError') message=el('cancel').hidden?'배지를 선택하지 않았어요. E01을 켜고 다시 눌러 주세요.':'이 기기에서 E01의 그림 전송 기능을 찾지 못했어요.';
     else if (err.name==='NetworkError'||err.name==='NotSupportedError') message='배지 연결을 확인해 주세요. 배지를 깨우고 다른 앱의 연결을 끈 뒤 다시 보내 주세요.';
     status(message||'전송을 마치지 못했어요. 다시 보내 주세요.',true);
   } finally {
+    controller.abort();
     operation=null;el('controls').disabled=false;el('cancel').hidden=true;el('progress').hidden=true;enable();
   }
 });

@@ -89,13 +89,13 @@ export function drawSequenceFrame(canvas, part, index) {
   ctx.restore();
 }
 
-async function jpeg(canvas) {
-  const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.78));
+async function jpeg(canvas, quality) {
+  const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', quality));
   if (!blob || blob.type !== 'image/jpeg') throw new Error('이 브라우저에서 그림을 배지 형식으로 바꾸지 못했어요.');
   return new Uint8Array(await blob.arrayBuffer());
 }
 
-export async function encodeExpression(design, { width, height }, signal, onVoiceLoad) {
+export async function encodeExpression(design, { width, height, jpegQuality = 0.78 }, signal, onVoiceLoad) {
   const canvas = document.createElement('canvas');
   canvas.width = width;
   canvas.height = height;
@@ -110,7 +110,7 @@ export async function encodeExpression(design, { width, height }, signal, onVoic
         const key = JSON.stringify([part.emotion, part.text, phase]);
         if (!cache.has(key)) {
           drawSequenceFrame(canvas, part, phase);
-          cache.set(key, await jpeg(canvas));
+          cache.set(key, await jpeg(canvas, jpegQuality));
         }
         frames.push(cache.get(key));
       }
@@ -124,7 +124,7 @@ export async function encodeExpression(design, { width, height }, signal, onVoic
     const key = design.image ? 'photo' : glow ? phase : design.frames[phase];
     if (!cache.has(key)) {
       paint(canvas, design, phase);
-      cache.set(key, await jpeg(canvas));
+      cache.set(key, await jpeg(canvas, jpegQuality));
     }
     frames.push(cache.get(key));
   }

@@ -93,3 +93,8 @@ header nav a{font-size:.88rem;color:var(--muted);font-weight:550}
   .preview{min-height:0}.bezel{width:min(40%,158px)}
   header nav{gap:10px}.tabs button{font-size:.93rem}
 }
+
+#usb-autoplay{margin-top:12px;color:var(--muted);font-size:.93rem}
+#usb-autoplay summary{cursor:pointer;width:fit-content}
+#usb-autoplay p{margin:8px 0;line-height:1.5}
+#usb-autoplay a{color:var(--green);text-decoration:underline}

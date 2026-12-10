@@ -15,7 +15,7 @@ TYPES = {".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8",
 def web_files():
     files = {}
     for path in sorted((ROOT / "web").rglob("*")):
-        if not path.is_file():
+        if not path.is_file() or "badge" == path.relative_to(ROOT / "web").parts[0]:
             continue
         mime = TYPES.get(path.suffix)
         if path.name in ("LICENSE", "NOTICE"):
@@ -32,7 +32,12 @@ def generate():
              "namespace web_assets {",
              "struct Asset { const char* path; const char* type; const uint8_t* data; size_t size; };"]
     for i, name in enumerate(files):
-        compressed = gzip.compress((ROOT / "web" / name).read_bytes(), compresslevel=9, mtime=0)
+        data = (ROOT / "web" / name).read_bytes()
+        if name == "index.html":
+            # HTTPS-only E01 navigation does not belong in the offline ESP32 UI.
+            data = b"".join(line for line in data.splitlines(keepends=True)
+                            if b' data-online-only></script>' not in line)
+        compressed = gzip.compress(data, compresslevel=9, mtime=0)
         # Python versions disagree on the OS header byte. RFC1952 'unknown' is stable.
         compressed = compressed[:9] + b"\xff" + compressed[10:]
         lines.append(f"static const uint8_t asset_{i}[] PROGMEM = {{")

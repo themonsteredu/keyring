@@ -1,0 +1,14 @@
+The E01 media-only client adapts the normal media transfer documented by
+LUCIENIN/e01-codex-ring (MIT), revision ce2d61474c959ce4f088c9c3c4f73037a6e20b9a.
+The project and its hardware test are at https://github.com/LUCIENIN/e01-codex-ring
+See E01-LICENSE.txt.
+
+jl-auth.mjs contains JieLi's published jl_auth_2.0.0.js from
+Jieli-Tech/WeChat-Mini-Program-OTA, distributed by the E01 reference above.
+The original SDK is unmodified inside an ES module wrapper. The application
+uses its public Auth API. See JIE-LI-LICENSE.txt.
+
+avi-builder.mjs is the video container writer from Manaiakalani/auracast,
+web/src/avi-builder.ts. Only TypeScript erasure and module formatting were applied.
+https://github.com/Manaiakalani/auracast
+See AVI-LICENSE.txt.

@@ -52,9 +52,17 @@ export async function makeSequence(blocks, { speak = synthesize, signal } = {}) 
           add(Math.max(1, Math.round(block.seconds * glowFps)), '', null, block.id);
           break;
         case 'sayMood':
-        case 'say': {
-          const text = block.type === 'sayMood' ? feelings[emotion].phrase : spokenText(block.text);
-          const audio = await speak(text);
+        case 'say':
+        case 'recording': {
+          let text, audio;
+          if (block.type === 'recording') {
+            text = block.text || '';
+            audio = block.audio;
+            if (!(audio instanceof Int16Array) || !audio.length) throw new Error('재생할 녹음을 골라 주세요.');
+          } else {
+            text = block.type === 'sayMood' ? feelings[emotion].phrase : spokenText(block.text);
+            audio = await speak(text);
+          }
           signal?.throwIfAborted();
           if (!audio?.length) throw new Error('목소리를 만들지 못했어요. 문장을 다시 확인해 주세요.');
           add(Math.ceil(audio.length / samplesPerFrame) + 1, text, audio, block.id);

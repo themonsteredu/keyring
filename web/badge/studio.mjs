@@ -5,6 +5,7 @@ import { saveExpressionToDrive } from './usb.mjs';
 import { createBadgeEditor } from './blocks.mjs';
 import { createPlayer } from './player.mjs';
 import { feelings } from './sequence.mjs';
+import { createRecorder } from './recorder.mjs';
 
 const el = (id) => document.getElementById(id);
 const oldMoods = Object.fromEntries(Object.entries(feelings).map(([key, value]) => [key, value.label]));
@@ -16,7 +17,7 @@ const getMoods = () => eye.value === 'glow' ? newMoods : oldMoods;
 let mood = Object.hasOwn(getMoods(),q.get('mood')) ? q.get('mood') : Object.keys(getMoods())[0];
 let atlas = null, image = null, mode = q.has('eye') || q.has('mood') ? 'preset' : 'code', operation = null, loadId = 0, loading = false;
 let origin = performance.now(), lastPhase = -1;
-let editor, idleEmotion = 'happy', keepLastFrame = false;
+let editor, recorder, micBusy = false, idleEmotion = 'happy', keepLastFrame = false;
 const player = createPlayer({
   render: (part, frame) => drawSequenceFrame(el('face'), part, frame),
   onPart(part) {
@@ -57,9 +58,9 @@ function selection() {
 }
 function enable() {
   const ready = mode==='code' ? Boolean(editor) : mode==='photo' ? Boolean(image) : eye.value==='glow' || Boolean(selection().frames);
-  el('send').disabled = !capable || !ready || loading || Boolean(operation);
-  el('usb-save').disabled = !canSaveToDrive || !ready || loading || Boolean(operation);
-  el('run-code').disabled = !editor || Boolean(operation);
+  el('send').disabled = !capable || !ready || loading || micBusy || Boolean(operation);
+  el('usb-save').disabled = !canSaveToDrive || !ready || loading || micBusy || Boolean(operation);
+  el('run-code').disabled = !editor || micBusy || Boolean(operation);
   el('code-panel').inert = Boolean(operation);
 }
 function display(force=false) {
@@ -117,6 +118,7 @@ eye.addEventListener('change',()=>{
 const tabs = ['code','preset','photo'];
 function selectTab(tab) {
   stopCode();
+  if (mode !== tab) { recorder?.cancel(); el('mic-panel').open = false; }
   mode=tab;
   for (const name of tabs) {
     el(name+'-panel').hidden=name!==tab;
@@ -140,6 +142,7 @@ function selectTab(tab) {
 }
 for (const tab of tabs) el(tab+'-tab').addEventListener('click', () => selectTab(tab));
 el('run-code').addEventListener('click', async () => {
+  recorder?.stopListening();
   stopCode();
   try { await player.run(editor.read()); }
   catch (error) { stopCode(); previewTitle(); display(true); codeStatus(error.message, true); }
@@ -186,7 +189,7 @@ el('send').addEventListener('click',async()=>{
   if (operation || el('send').disabled) return;
   let design;
   try { design = selection(); } catch (error) { status(error.message, true); return; }
-  if (mode === 'code') stopCode();
+  if (mode === 'code') { stopCode(); recorder?.stopListening(); }
   const controller=new AbortController();operation=controller;
   el('controls').disabled=true;el('cancel').hidden=true;enable();
   try {
@@ -209,7 +212,7 @@ el('usb-save').addEventListener('click', async () => {
   if (operation || el('usb-save').disabled) return;
   let design;
   try { design = selection(); } catch (error) { status(error.message, true); return; }
-  if (mode === 'code') stopCode();
+  if (mode === 'code') { stopCode(); recorder?.stopListening(); }
   const controller = new AbortController();
   operation = controller;
   el('controls').disabled = true;
@@ -232,8 +235,20 @@ el('usb-save').addEventListener('click', async () => {
     enable();
   }
 });
-window.addEventListener('pagehide',()=>{ stopCode(); operation?.abort(new Error('배지 연결을 종료했어요.')); });
+recorder = createRecorder({
+  beforeCapture() {
+    if (player.active) codeStatus('표정 실행을 멈췄어요.');
+    stopCode(); previewTitle(); display(true);
+  },
+  onBusyChange(busy) { micBusy = busy; enable(); },
+  onInsert(clip) {
+    const label = editor.addRecording(clip);
+    status(label + ' 블록을 넣었어요. 원하는 표정 아래로 옮긴 뒤 실행해 보세요.');
+  }
+});
+window.addEventListener('pagehide',()=>{ stopCode(); recorder.cancel(); operation?.abort(new Error('배지 연결을 종료했어요.')); });
 document.addEventListener('visibilitychange', () => {
+  if (document.hidden) recorder.cancel();
   if (document.hidden && player.active) { stopCode(); previewTitle(); codeStatus('실행을 멈췄어요.'); }
 });
 moodButtons(); selectTab(mode);

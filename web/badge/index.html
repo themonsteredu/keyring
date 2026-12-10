@@ -36,6 +36,23 @@
               <label><input type="checkbox" id="voice-on" checked>미리보기 소리</label>
             </div>
             <p id="code-status" role="status">말하기 블록의 흰색 글자 칸을 눌러 내 대사를 써 보세요.</p>
+            <details id="mic-panel">
+              <summary>내 목소리 녹음</summary>
+              <div class="mic-actions">
+                <button type="button" id="mic-start">녹음 시작</button>
+                <button type="button" id="mic-stop" hidden>녹음 마치기</button>
+                <span id="mic-time" hidden aria-hidden="true"></span>
+              </div>
+              <div id="mic-review" hidden>
+                <label for="mic-caption">자막 (선택)</label>
+                <input id="mic-caption" type="text" maxlength="48" placeholder="예) 우리 같이 놀자!" autocomplete="off">
+                <div class="mic-actions">
+                  <button type="button" id="mic-listen">녹음 듣기</button>
+                  <button type="button" id="mic-add">블록에 넣기</button>
+                </div>
+              </div>
+              <p id="mic-status" role="status">한 번에 10초까지 녹음할 수 있어요.</p>
+            </details>
           </div>
           <div id="preset-panel" hidden>
             <div id="moods" role="group" aria-label="표정"></div>

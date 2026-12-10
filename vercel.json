@@ -4,10 +4,8 @@
   "buildCommand": "",
   "installCommand": "",
   "outputDirectory": "web",
-  "rewrites": [
-    { "source": "/", "destination": "/badge/index.html" },
-    { "source": "/oled", "destination": "/index.html" }
-  ],
+  "redirects": [{ "source": "/", "destination": "/badge/", "permanent": false }],
+  "rewrites": [{ "source": "/oled", "destination": "/index.html" }],
   "headers": [
     {
       "source": "/(.*)",

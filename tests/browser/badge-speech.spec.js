@@ -6,7 +6,7 @@ test('students can change a feeling and type their own second line in the talkin
   await expect(page.getByRole('button', { name: '블록 코딩', exact: true })).toHaveAttribute('aria-pressed', 'true');
   const toolbox = page.locator('.blocklyToolboxCategory').filter({ hasText: '말하기' });
   await toolbox.click();
-  await expect(page.locator('.blocklyFlyout .blocklyDraggable')).toHaveCount(2);
+  await expect(page.locator('.blocklyFlyout .blocklyDraggable')).toHaveCount(3);
   await toolbox.click();
   await page.evaluate(() => {
     const ws = Blockly.getMainWorkspace();

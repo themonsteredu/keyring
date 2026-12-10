@@ -31,6 +31,20 @@ test('empty, oversized or cancelled programs never silently drop student dialogu
   }), { name:'AbortError' });
 });
 
+test('recorded clips retain their original samples, optional captions and repeat order', async () => {
+  const original = Int16Array.of(-72, 892, -32768, 416);
+  const timeline = await makeSequence([{ type:'emotion', value:'love' }, { type:'repeat', count:2, blocks:[
+    { type:'recording', text:'같이 놀자!', audio:original }, { type:'wait', seconds:.5 }
+  ] }, { type:'recording', audio:original }], { speak: () => assert.fail('A recording must never be synthesized') });
+  const parts = timeline.segments.filter((part) => part.audio);
+  assert.deepEqual(parts.map((part) => part.text), ['같이 놀자!', '같이 놀자!', '']);
+  for (const part of parts) {
+    const offset = part.start * samplesPerFrame;
+    assert.deepEqual(timeline.audio.subarray(offset, offset + original.length), original);
+    assert.equal(part.emotion, 'love');
+  }
+});
+
 test('the Korean voice distribution really synthesizes distinct sentences', async () => {
   const factory = (await import('../web/badge/vendor/voice/espeak-ng.mjs')).default;
   const engine = await factory(), voice = new engine.eSpeakNGWorker();

@@ -44,7 +44,7 @@ function previewTitle() {
 function controlsChanged() {
   origin=performance.now(); lastPhase=-1;
   el('progress').hidden=true;
-  status(mode==='photo' && !image?'먼저 사진이나 그림을 골라 주세요.':'배지를 켜고 전송 버튼을 눌러 주세요.');
+  status(mode==='photo' && !image?'먼저 사진이나 그림을 골라 주세요.':'키링에서 블루투스 연결 화면을 열고 보내 주세요.');
   previewTitle(); display(true); enable();
 }
 function moodButtons() {

@@ -1,27 +1,12 @@
 <!doctype html>
-<html lang="ko"><head>
-  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="theme-color" content="#f5f6ef"><title>우리 반 날씨 관측소 · 키링 스튜디오</title>
-  <link rel="stylesheet" href="/badge/classroom/class.css">
-  <script type="module" src="/badge/classroom/entry.mjs"></script>
-</head><body>
-  <header class="mast"><a class="brand" href="/badge/">키링 스튜디오</a><a href="/badge/studio/">키링 꾸미기</a></header>
-  <main class="home">
-    <div class="home-intro"><div><p class="kicker">중학교 · 날씨 데이터 탐구</p><h1>우리 반 날씨 관측소</h1>
-      <p class="lead">관측소에서 잰 기온은 어떻게 내 키링에 도착할까요?</p></div>
-      <a class="plain-link" href="/badge/solo/">혼자 탐구하기</a></div>
-    <div class="home-grid">
-      <figure class="station-photo"><img src="/badge/art/observation-station.webp" width="960" height="627" alt="야외 잔디밭에 센서와 관측탑이 설치된 자동기상관측소"><figcaption>미국 스털링 자동기상관측소 · <a href="https://www.weather.gov/asos" target="_blank" rel="noopener">NOAA/NWS</a></figcaption></figure>
-      <div class="role-cards">
-        <section class="entry-card teacher-entry"><h2>선생님</h2><p>설명 화면을 열고, 모둠이 보내는 관측값을 학급 지도에서 확인하세요.</p>
-          <a class="primary" href="/badge/classroom/?role=teacher">교사용 수업 열기</a></section>
-        <section class="entry-card"><h2>학생</h2><p>모둠별로 기기 한 대에서 전자칠판의 수업코드를 입력하세요.</p>
-          <form id="join-form" action="/badge/classroom/" method="get"><label class="sr" for="join-code">수업코드 7자리</label>
-            <input id="join-code" name="code" maxlength="7" minlength="7" pattern="[a-fA-F0-9]{7}" placeholder="수업코드 7자리" autocapitalize="characters" autocomplete="off" spellcheck="false" required>
-            <button class="primary" type="submit">학생 입장</button>
-          </form>
-        </section>
-      </div>
-    </div>
-  </main>
-</body></html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#f5f6ef">
+<title>키링 속 날씨는 어디서 왔을까? · 키링 스튜디오</title><link rel="stylesheet" href="/badge/classroom/class.css"><link rel="stylesheet" href="/badge/kma/lesson.css"><script type="module" src="/badge/kma/home.mjs"></script></head><body>
+<header class="mast"><a class="brand" href="/badge/">키링 스튜디오</a><a href="/badge/studio/">키링 꾸미기</a></header>
+<main class="home"><p class="kicker">중학교 과학·정보 · 날씨 데이터 탐구</p><h1 id="main-question">키링 속 기온, 누가 어디서 쟀을까?</h1>
+<p class="lead">기상청 관측소에서 잰 숫자 한 줄을 찾아 내 키링에 담아 보세요.</p>
+<div class="home-grid"><section class="record-hero" aria-label="수업에서 살펴볼 실제 날씨"><label class="choose-site" for="station">살펴볼 관측소 <select id="station"></select></label><div id="record-preview" aria-live="polite">기상청 관측 기록을 확인하고 있어요…</div></section>
+<div class="role-cards"><section class="entry-card teacher-entry"><h2>선생님</h2><p>전자칠판에 설명을 띄우고, 모둠과 같은 관측 기록을 살펴보세요.</p><a id="teacher-go" class="primary" href="/badge/classroom/?role=teacher">교사용 수업 열기</a></section>
+<section class="entry-card"><h2>학생</h2><p>모둠별 기기 한 대에 선생님이 띄운 수업코드를 입력하세요.</p><form id="join-form" method="get" action="/badge/classroom/">
+<label class="sr" for="join-code">수업코드 7자리</label><input id="join-code" name="code" maxlength="7" minlength="7" pattern="[a-fA-F0-9]{7}" autocapitalize="characters" autocomplete="off" placeholder="수업코드 7자리" required><button class="primary" type="submit">학생 입장</button></form></section></div></div>
+<div class="home-foot"><span>교실 밖에 나가거나 별도 측정 장비를 준비할 필요가 없어요.</span><a id="solo-go" class="plain-link" href="/badge/solo/">혼자 탐구하기</a></div>
+</main></body></html>

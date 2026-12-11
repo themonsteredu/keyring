@@ -121,7 +121,11 @@ function scene(ctx,weather,phase) {
   const wave = Math.sin(phase*turn);
   const sway = Math.cos(phase*turn);
   const kind = weather.kind;
-  if (kind === 'sun') {
+  if (kind === 'reading') {
+    // The original KMA row contains no sky description. Use decorative charms only.
+    charm(ctx,'star',42,29.5+wave,34,.07*sway);
+    charm(ctx,'drop',62,33.7-sway,23,-.08+.05*wave);
+  } else if (kind === 'sun') {
     charm(ctx,'star',25.5,26+.8*sway,7.4,-.2+.14*wave);
     charm(ctx,'sun',48,28.9+1.15*wave,44,.095*wave-.065);
     charm(ctx,'cloud',70+1.5*sway,40+.5*wave,21.5,-.08);

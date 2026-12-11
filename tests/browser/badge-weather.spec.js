@@ -96,7 +96,7 @@ test('changing cities clears the old snapshot, ignores superseded responses and 
   await expect(page.locator('#weather-download')).toBeEnabled();
 });
 
-test('weather waits for the bundled font, retries, and fits just the two readings inside the circle', async ({page}) => {
+test('weather waits for the font and lays out separated readings on one baseline inside the circle', async ({page}) => {
   let failFont = true;
   await page.route('**/badge/fonts/SCDream6.otf', route => failFont ? route.abort() : route.continue());
   await page.route(forecast, route => route.fulfill({json:current(0,-38.7,1,'Asia/Seoul',100)}));
@@ -109,33 +109,54 @@ test('weather waits for the bundled font, retries, and fits just the two reading
   const info = await page.evaluate(async () => {
     const {drawWeatherFace} = await import('/badge/weather-face.mjs');
     const canvas = document.createElement('canvas');
-    canvas.width = canvas.height = 368;
     const ctx = canvas.getContext('2d',{alpha:false});
-    const words = [];
-    let radius = 0;
+    let words = [], radius = 0, chipLeft;
+    const chip = ctx.roundRect.bind(ctx);
+    ctx.roundRect = (x,y,...rest) => {
+      chipLeft = new DOMPoint(x,y).matrixTransform(ctx.getTransform()).x;
+      return chip(x,y,...rest);
+    };
     const draw = ctx.fillText.bind(ctx);
     ctx.fillText = (value,x,y) => {
-      words.push([value,ctx.font]);
       const m = ctx.measureText(value), matrix = ctx.getTransform();
+      const left = new DOMPoint(x-m.actualBoundingBoxLeft,y).matrixTransform(matrix);
+      const right = new DOMPoint(x+m.actualBoundingBoxRight,y).matrixTransform(matrix);
+      words.push({value,font:ctx.font,left:left.x,right:right.x,baseline:left.y});
       for (const dx of [-m.actualBoundingBoxLeft,m.actualBoundingBoxRight]) {
         for (const dy of [-m.actualBoundingBoxAscent,m.actualBoundingBoxDescent]) {
           const p = new DOMPoint(x+dx,y+dy).matrixTransform(matrix);
-          radius = Math.max(radius,Math.hypot(p.x-184,p.y-184));
+          radius = Math.max(radius,Math.hypot(p.x-canvas.width/2,p.y-canvas.height/2));
         }
       }
       draw(value,x,y);
     };
     drawWeatherFace(canvas,null);
     const placeholderWords = words.length;
-    drawWeatherFace(canvas,{kind:'sun',isDay:true,temperature:'-38.7°C',humidity:100});
-    return {placeholderWords, words, radius,
+    const samples = [];
+    for (const size of [128,368]) {
+      canvas.width = canvas.height = size;
+      for (const [degrees,humidity] of [['-38.7',100],['0',0],['36.8',95],['-4',7]]) {
+        words = []; radius = 0; chipLeft = undefined;
+        drawWeatherFace(canvas,{kind:'sun',isDay:true,temperature:degrees+'°C',humidity});
+        samples.push({size, degrees, humidity, words, radius, chipLeft});
+      }
+    }
+    return {placeholderWords, samples,
       loaded:[...document.fonts].some(face => face.family.includes('S-Core Dream Weather') && face.status === 'loaded')};
   });
   expect(info.loaded).toBe(true);
   expect(info.placeholderWords).toBe(0);
-  expect(info.words.map(([word]) => word)).toEqual(['-38.7','°C','100','%']);
-  expect(info.words.every(([,font]) => font.includes('S-Core Dream Weather'))).toBe(true);
-  expect(info.radius).toBeLessThan(178);
+  for (const {size,degrees,humidity,words,radius,chipLeft} of info.samples) {
+    expect(words.map(word => word.value)).toEqual([degrees,'°C',String(humidity),'%']);
+    expect(words.every(word => word.font.includes('S-Core Dream Weather'))).toBe(true);
+    const [temp,celsius,moisture,percent] = words;
+    expect(words.every(word => Math.abs(word.baseline-temp.baseline)<.01)).toBe(true);
+    expect(chipLeft-celsius.right).toBeGreaterThan(size*.06);
+    expect(moisture.left).toBeGreaterThan(chipLeft);
+    expect(celsius.left-temp.right).toBeGreaterThan(size*.006);
+    expect(percent.left-moisture.right).toBeGreaterThan(size*.006);
+    expect(radius).toBeLessThan(size*.48);
+  }
 });
 
 test('weather charm artwork can be retried and every sky moves above stationary readings', async ({page}) => {

@@ -94,7 +94,7 @@ function display(force=false) {
   if (mode === 'weather') {
     const phase = Math.floor((performance.now()-origin)*glowFps/1000)%glowFrames;
     if (force || phase !== lastPhase) {
-      paint(el('face'), weather.value ? {weather:weather.value} : {eye:'glow',emotion:'square'}, phase);
+      paint(el('face'), {weather:weather.value}, phase);
     }
     lastPhase = phase;
     return;
@@ -112,7 +112,9 @@ function display(force=false) {
 function previewTitle() {
   if (mode === 'weather') {
     const current = weather.value;
-    el('caption').textContent = current ? [current.city, current.label, current.temperature].join(' · ') : '도시 날씨';
+    el('caption').textContent = current
+      ? [current.city, current.label, current.temperature, '습도 '+current.humidity+'%'].join(' · ')
+      : '도시 날씨';
     return;
   }
   el('caption').textContent=mode==='code' ? feelings[idleEmotion].label : mode==='photo' ? '내 그림·사진' : getMoods()[mood];
@@ -251,7 +253,7 @@ el('weather-download').addEventListener('click', async () => {
   el('controls').disabled = true;
   enable();
   try {
-    status('날씨 표정을 키링용 영상으로 만드는 중이에요.');
+    status('온도와 습도를 키링용 날씨 영상에 담고 있어요.');
     const bytes = await encodeExpression(design, {width:368, height:368}, controller.signal);
     controller.signal.throwIfAborted();
     const url = URL.createObjectURL(new Blob([bytes], {type:'video/x-msvideo'}));

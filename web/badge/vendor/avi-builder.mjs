@@ -126,7 +126,9 @@ export function buildMjpgAvi(rawFrames, options = {}) {
     const isftBytes = new Uint8Array(isftStr.length);
     for(let i = 0; i < isftStr.length; i++)isftBytes[i] = isftStr.charCodeAt(i);
     const isft = makeChunk('ISFT', isftBytes);
-    const info = makeList('INFO', isft);
+    const info = options.comment
+        ? makeList('INFO', isft, makeChunk('ICMT', new TextEncoder().encode(options.comment + '\0')))
+        : makeList('INFO', isft);
     const headerSoFar = 12 + hdrl.length + info.length + 8;
     const targetMoviOffset = 5742;
     const junkPadSize = Math.max(0, targetMoviOffset - headerSoFar - 8);

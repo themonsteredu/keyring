@@ -1,4 +1,5 @@
 import { WMO_CODES, weatherKind, WEATHER_LABELS } from '../weather.mjs';
+import { ensureWeatherFont } from './weather-face.mjs';
 
 export const featuredCities = [
   ['광주광역시',35.1595,126.8526], ['보성',34.7715,127.0801], ['나주',35.0157,126.7108],
@@ -50,18 +51,21 @@ function faceFor(code, isDay) {
 
 export async function getCityWeather(city, signal) {
   const data = await requestJSON('https://api.open-meteo.com/v1/forecast', {
-    latitude:city.latitude, longitude:city.longitude, current:'temperature_2m,weather_code,is_day',
+    latitude:city.latitude, longitude:city.longitude, current:'temperature_2m,relative_humidity_2m,weather_code,is_day',
     temperature_unit:'celsius', timeformat:'unixtime', timezone:'auto', forecast_days:1
   }, signal);
   const point = data.current;
   if (!point || data.current_units?.temperature_2m !== '°C' || !Number.isFinite(point.temperature_2m) ||
       (!WMO_CODES.has(point.weather_code) && point.weather_code !== 97) || ![0,1].includes(point.is_day) ||
       !Number.isInteger(point.time) || !data.timezone) throw new Error('현재 날씨 자료가 비어 있어요. 다시 받아 주세요.');
+  const humidity = point.relative_humidity_2m;
+  if (data.current_units.relative_humidity_2m !== '%' || !Number.isInteger(humidity) || humidity < 0 || humidity > 100)
+    throw new Error('현재 습도 자료를 확인하지 못했어요. 날씨를 다시 받아 주세요.');
   const age = Date.now() / 1000 - point.time;
   if (age < -300 || age > 3600) throw new Error('현재 시각의 날씨 자료를 확인하지 못했어요. 잠시 후 새로 받아 주세요.');
   const stamp = new Intl.DateTimeFormat('ko-KR', {timeZone:data.timezone, month:'numeric', day:'numeric',
     hour:'2-digit', minute:'2-digit', hourCycle:'h23'}).format(new Date(point.time * 1000));
-  return {city:city.name, temperature:(Math.round(point.temperature_2m * 10) / 10 || 0) + '°C',
+  return {city:city.name, temperature:(Math.round(point.temperature_2m * 10) / 10 || 0) + '°C', humidity,
     time:point.time, stamp, isDay:Boolean(point.is_day), ...faceFor(point.weather_code, point.is_day)};
 }
 
@@ -93,7 +97,7 @@ export function createWeatherPanel(onChange) {
     el('weather-update').disabled = true;
     onChange();
     try {
-      const next = await getCityWeather(city, request.signal);
+      const [next] = await Promise.all([getCityWeather(city, request.signal), ensureWeatherFont()]);
       if (weatherRequest !== request) return;
       snapshot = next;
       notices.textContent = '현지 시각 ' + next.stamp + ' 기준';

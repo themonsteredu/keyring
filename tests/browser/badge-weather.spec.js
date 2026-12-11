@@ -3,9 +3,9 @@ const fs = require('node:fs/promises');
 
 const forecast = 'https://api.open-meteo.com/v1/forecast?**';
 const places = 'https://geocoding-api.open-meteo.com/v1/search?**';
-function current(code = 61, temperature = 7.5, day = 1, timezone = 'Asia/Seoul') {
-  return {current:{temperature_2m:temperature, weather_code:code, is_day:day, time:Math.floor(Date.now()/1000/900)*900},
-    current_units:{temperature_2m:'°C'}, timezone};
+function current(code = 61, temperature = 7.5, day = 1, timezone = 'Asia/Seoul', humidity = 82) {
+  return {current:{temperature_2m:temperature, relative_humidity_2m:humidity, weather_code:code, is_day:day, time:Math.floor(Date.now()/1000/900)*900},
+    current_units:{temperature_2m:'°C',relative_humidity_2m:'%'}, timezone};
 }
 
 test('a city weather face downloads as the same animated video written to the badge folder', async ({page}) => {
@@ -15,7 +15,7 @@ test('a city weather face downloads as the same animated video written to the ba
   await page.route(forecast, route => route.fulfill({json:current()}));
   await page.goto('/badge/');
   await page.getByRole('button',{name:'도시 날씨'}).click();
-  await expect(page.locator('#caption')).toHaveText('광주광역시 · 비 · 7.5°C');
+  await expect(page.locator('#caption')).toHaveText('광주광역시 · 비 · 7.5°C · 습도 82%');
   await expect(page.locator('#weather-report')).toContainText('현지 시각');
   await page.locator('#usb-save').click();
   await expect(page.locator('#status')).toContainText('저장 완료');
@@ -26,6 +26,9 @@ test('a city weather face downloads as the same animated video written to the ba
     return Array.from(new Uint8Array(buffer));
   });
   const video = Buffer.from(saved), header = video.indexOf('avih') + 8;
+  const {isStudioVideo} = await import('../../web/badge/artwork.mjs');
+  expect(isStudioVideo(video.subarray(0,5746),video.length)).toBe(true);
+  expect(video.subarray(0,5746).toString('latin1')).toContain('Open-Meteo');
   expect([0,16,32,36].map(i => video.readUInt32LE(header+i))).toEqual([125000,32,368,368]);
   const index = video.lastIndexOf('idx1') + 8, movi = video.indexOf('movi');
   function jpeg(frame) {
@@ -56,7 +59,7 @@ test('city lookup distinguishes results and stamps the selected city in its loca
   await page.locator('#city-query').fill('런던');
   await page.locator('#find-city').click();
   await page.getByRole('button',{name:'런던 · 온타리오 · 캐나다'}).click();
-  await expect(page.locator('#caption')).toHaveText('런던 · 맑음 · -2.5°C');
+  await expect(page.locator('#caption')).toHaveText('런던 · 맑음 · -2.5°C · 습도 82%');
   const stamp = new Intl.DateTimeFormat('ko-KR', {timeZone:'America/Toronto', month:'numeric', day:'numeric',
     hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date(night.current.time*1000));
   await expect(page.locator('#weather-report')).toContainText(stamp);
@@ -84,6 +87,48 @@ test('changing cities clears the old snapshot, ignores superseded responses and 
   await expect(page.locator('#caption')).toHaveText('도시 날씨');
   fail = false;
   await page.locator('#weather-update').click();
-  await expect(page.locator('#caption')).toHaveText('서울 · 눈 · 7.5°C');
+  await expect(page.locator('#caption')).toHaveText('서울 · 눈 · 7.5°C · 습도 82%');
   await expect(page.locator('#weather-download')).toBeEnabled();
+});
+
+test('weather waits for the bundled font, retries, and fits just the two readings inside the circle', async ({page}) => {
+  let failFont = true;
+  await page.route('**/badge/fonts/SCDream6.otf', route => failFont ? route.abort() : route.continue());
+  await page.route(forecast, route => route.fulfill({json:current(0,-38.7,1,'Asia/Seoul',100)}));
+  await page.goto('/badge/?tab=weather');
+  await expect(page.locator('#weather-report')).toContainText('글꼴');
+  await expect(page.locator('#weather-download')).toBeDisabled();
+  failFont = false;
+  await page.locator('#weather-update').click();
+  await expect(page.locator('#weather-download')).toBeEnabled();
+  const info = await page.evaluate(async () => {
+    const {drawWeatherFace} = await import('/badge/weather-face.mjs');
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 368;
+    const ctx = canvas.getContext('2d',{alpha:false});
+    const words = [];
+    let radius = 0;
+    const draw = ctx.fillText.bind(ctx);
+    ctx.fillText = (value,x,y) => {
+      words.push([value,ctx.font]);
+      const m = ctx.measureText(value), matrix = ctx.getTransform();
+      for (const dx of [-m.actualBoundingBoxLeft,m.actualBoundingBoxRight]) {
+        for (const dy of [-m.actualBoundingBoxAscent,m.actualBoundingBoxDescent]) {
+          const p = new DOMPoint(x+dx,y+dy).matrixTransform(matrix);
+          radius = Math.max(radius,Math.hypot(p.x-184,p.y-184));
+        }
+      }
+      draw(value,x,y);
+    };
+    drawWeatherFace(canvas,null);
+    const placeholderWords = words.length;
+    drawWeatherFace(canvas,{kind:'sun',isDay:true,temperature:'-38.7°C',humidity:100});
+    return {placeholderWords, words, radius,
+      loaded:[...document.fonts].some(face => face.family.includes('S-Core Dream Weather') && face.status === 'loaded')};
+  });
+  expect(info.loaded).toBe(true);
+  expect(info.placeholderWords).toBe(0);
+  expect(info.words.map(([word]) => word)).toEqual(['-38.7','°C','100','%']);
+  expect(info.words.every(([,font]) => font.includes('S-Core Dream Weather'))).toBe(true);
+  expect(info.radius).toBeLessThan(178);
 });

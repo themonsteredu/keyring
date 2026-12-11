@@ -2,19 +2,23 @@ import {request,saved,save} from './api.mjs';
 import {reportValid,sites,isHour} from './record.mjs';
 import {by,btn,el,labels} from './ui.mjs';
 import {teacher,student,progress} from './scenes.mjs';
+import {inquirySteps} from './inquiry-data.mjs';
+import {inquiryStudent,inquiryTeacher} from './inquiry-views.mjs';
+import {teacherPanel,studentQuestions} from './inquiry-feedback.mjs';
 const q=new URLSearchParams(location.search),solo=location.pathname.includes('/solo'),teaching=!solo&&q.get('role')==='teacher';
 const initialCode=(q.get('code')??'').trim().toUpperCase();let station=q.get('station')??'156';if(!Object.hasOwn(sites,station))station='156';
 const desiredAt=isHour(q.get('at'))?q.get('at'):null;
-const kind=solo?'solo':teaching?'teacher':'student';const key='kma.lesson.1.'+kind+'.'+(kind==='student'?initialCode:station);
+const kind=solo?'solo':teaching?'teacher':'student';const key=(kind==='student'?'kma.lesson.1.':'kma.lesson.2.')+kind+'.'+(kind==='student'?initialCode:station);
 let auth=saved(key,null)??{token:crypto.randomUUID(),code:initialCode},choice=saved(key+'.choice',{}),s,scene=0,busy=false,timer,stay=false,connecting=false;
 if(kind!=='student'&&desiredAt&&auth.at&&auth.at!==desiredAt){auth={token:crypto.randomUUID(),code:''};choice={};save(key,auth);save(key+'.choice',choice);}
-const note=(msg,err=false)=>{by('action-status').textContent=msg;by('action-status').classList.toggle('error',err);};
+const stepNames=()=>s?.inquiry?inquirySteps:labels;
+const note=(msg,err=false)=>{const feed=by('scene').querySelector('.inv-result');if(feed){feed.textContent=err?msg:'';feed.hidden=!err;}by('action-status').textContent=msg;by('action-status').classList.toggle('error',err);};
 const edit=(k,v)=>{choice[k]=v;save(key+'.choice',choice);};
 const call=(action,data={})=>request({action,code:auth.code,token:auth.token,data});
 function unlocked(){if(teaching)return Math.min(3,s.opened+1);return Math.min(s.opened,!s.me.identified?0:!s.me.matched?1:!s.me.receipt?2:3);}
 function go(i){
  if(busy||!s||i<0||i>unlocked())return;
- if(teaching&&i!==s.stage){send('stage',{stage:i,from:s.stage},labels[i]+' 단계를 열었어요.');return;}
+ if(teaching&&i!==s.stage){send('stage',{stage:i,from:s.stage},stepNames()[i]+' 단계를 열었어요.');return;}
  scene=i;stay=scene!==s.stage;edit('page',i);note('');render();
 }
 function stateView(heading,text,retry=false) {
@@ -41,10 +45,17 @@ function accept(next,action='state') {
  else if(first||moved&&!stay)scene=Math.min(s.stage,unlocked());
  else if(action!=='state'&&scene<s.stage&&!stay)scene=Math.min(s.stage,unlocked());
  if(moved) {stay=false;note('');}
- if(first||moved||action!=='state')render();else if(updated&&teaching)groups();
+ if(first||moved||action!=='state')render();else if(updated){if(teaching)groups();else questions();}
+}
+function toolsForScene(){return {send,edit,go,note,redraw:render,refreshGroups:groups,choice,arrived:saved(key+'.arrived.'+s.code)};}
+function questions(){
+ let host=by('teacher-questions');
+ if(!host){host=document.createElement('section');host.id='teacher-questions';host.className='card student-questions';by('pacing').parentElement.after(host);}
+ if(s.inquiry&&!teaching&&!solo)studentQuestions(host,s,toolsForScene());else host.hidden=true;
 }
 function groups() {
  if(!teaching)return;
+ if(s.inquiry){teacherPanel(by('groups'),s,toolsForScene());return;}
  const oldOpen=by('groups').querySelector('details')?.open;
  by('groups').replaceChildren(progress(s));
  if(oldOpen&&by('groups').querySelector('details'))by('groups').querySelector('details').open=true;
@@ -56,13 +67,13 @@ function render() {
  by('role-label').textContent=teaching?'교사용 설명':solo?'개인 탐구':'모둠 활동';
  by('identity').textContent=(teaching?'교사용 설명':solo?'혼자 탐구하기':s.me.num+'모둠 활동')+' · '+r.station+' 관측소';
  by('code-tag').hidden=solo;by('room-code').textContent=s.code;by('copy-link').hidden=!teaching;by('close-class').hidden=!teaching;
- by('stage-nav').replaceChildren(...labels.map((name,i)=>btn(name,()=>go(i),{'aria-current':i===scene?'step':undefined,disabled:i>unlocked(),'data-step':i})));
- const ui={send,edit,go,note,redraw:render,choice,arrived:saved(key+'.arrived.'+s.code)};
- by('scene').replaceChildren(teaching?teacher(s,r):student(s,scene,r,ui));groups();
+ by('stage-nav').replaceChildren(...stepNames().map((name,i)=>btn(name,()=>go(i),{'aria-current':i===scene?'step':undefined,disabled:i>unlocked(),'data-step':i})));
+ const ui=toolsForScene();
+ by('scene').replaceChildren(teaching?(s.inquiry?inquiryTeacher(s,r):teacher(s,r)):(s.inquiry?inquiryStudent(s,scene,r,ui):student(s,scene,r,ui)));groups();questions();
  const pace=by('pacing');pace.replaceChildren();
  if(scene>0)pace.append(btn('이전 단계',()=>go(scene-1)));
  if(scene<3){
-   if(teaching||scene<unlocked())pace.append(btn((teaching?'다음 단계 열기 · ':'다음 · ')+labels[scene+1],()=>go(scene+1),{id:'next-stage',class:'primary'}));
+   if(teaching||scene<unlocked())pace.append(btn((teaching?'다음 단계 열기 · ':'다음 · ')+stepNames()[scene+1],()=>go(scene+1),{id:'next-stage',class:'primary'}));
    else if(!solo&&((scene===0&&s.me.identified)||(scene===1&&s.me.matched)||(scene===2&&s.me.receipt)))pace.append(el('span',{class:'muted'},'선생님이 다음 단계를 열면 이어집니다.'));
  }else if(solo)pace.append(btn('다른 관측소로 다시 하기',()=>{save(key,null);save(key+'.choice',{});location.assign('/badge/');},{class:'secondary'}));
 }
@@ -78,8 +89,8 @@ async function poll(){
 }
 async function send(action,data,msg) {
  if(busy||!s||s.closed)return;busy=true;clearTimeout(timer);by('room').setAttribute('aria-busy','true');note('요청 중…');
- try{accept(await call(action,data),action);if(!s.closed)note(msg);}
- catch(e){note(e.message,true);if(e.kind==='CLOSED'){s.closed=true;stop();}}
+ try{accept(await call(action,data),action);if(!s.closed)note(msg);return true;}
+ catch(e){note(e.message,true);if(e.kind==='CLOSED'){s.closed=true;stop();}return false;}
  finally{busy=false;by('room').removeAttribute('aria-busy');schedule();}
 }
 async function connect(){
@@ -88,7 +99,7 @@ async function connect(){
  connecting=true;by('retry').hidden=true;save(key,auth);
  try{
    const action=auth.code&&kind!=='student'?'state':solo?'solo':teaching?'create':'join';
-   const result=await call(action,{station,at:desiredAt});auth.code=result.code;auth.at=result.report.observedAt;save(key,auth);accept(result,action);schedule();
+   const result=await call(action,{station,at:desiredAt,activity:'inquiry'});auth.code=result.code;auth.at=result.report.observedAt;save(key,auth);accept(result,action);schedule();
  }catch(e){
    if((solo||teaching)&&['CLOSED','NO_ROOM','AUTH'].includes(e.kind)){auth={token:crypto.randomUUID(),code:''};save(key,auth);choice={};save(key+'.choice',{});}
    stateView('수업에 연결할 수 없어요',e.message,true);

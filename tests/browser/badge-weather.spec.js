@@ -44,17 +44,22 @@ test('a city weather face downloads as the same animated video written to the ba
   expect((await fs.readFile(await download.path())).equals(video)).toBe(true);
 });
 
-test('city lookup distinguishes results and stamps the selected city in its local time', async ({page}) => {
+test('a city link opens its forecast and a search can then select a namesake in another timezone', async ({page}) => {
   const night = current(0,-2.5,0,'America/Toronto');
+  const requestedLatitudes = [];
   await page.route(forecast, route => {
     const latitude = new URL(route.request().url()).searchParams.get('latitude');
+    requestedLatitudes.push(latitude);
     return route.fulfill({json:latitude === '42.98' ? night : current()});
   });
   await page.route(places, route => route.fulfill({json:{results:[
     {name:'런던',latitude:51.5,longitude:-.12,admin1:'잉글랜드',country:'영국'},
     {name:'런던',latitude:42.98,longitude:-81.23,admin1:'온타리오',country:'캐나다'}
   ]}}));
-  await page.goto('/badge/?tab=weather');
+  await page.goto('/badge/?tab=weather&city=' + encodeURIComponent('런던'));
+  await expect(page.locator('#weather-city')).toHaveValue('51.5085,-0.1257');
+  await expect(page.locator('#caption')).toHaveText('런던 · 비 · 7.5°C · 습도 82%');
+  expect(requestedLatitudes).toEqual(['51.5085']);
   await page.locator('#city-search summary').click();
   await page.locator('#city-query').fill('런던');
   await page.locator('#find-city').click();

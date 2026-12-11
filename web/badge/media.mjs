@@ -133,7 +133,9 @@ export async function encodeExpression(design, { width, height, jpegQuality = 0.
   }
   let comment;
   if (design.weather) {
-    comment = design.weather.source === 'lesson' ? 'MOAKIT classroom weather simulation, observation at 10:00 KST' :
+    comment = design.weather.source === 'kma' ? 'Korea Meteorological Administration, ASOS station '+design.weather.stationId+
+      ', observed '+design.weather.observedAt+', '+design.weather.temperature.replace('°C',' C')+', RH '+design.weather.humidity+'%, '+design.weather.sourceUrl :
+      design.weather.source === 'lesson' ? 'MOAKIT classroom weather simulation, observation at 10:00 KST' :
       'Weather data: Open-Meteo (https://open-meteo.com/), CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)';
   }
   return buildMjpgAvi(frames, { width, height, fps: animatedFace ? glowFps : 3, comment });

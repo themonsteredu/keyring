@@ -15,8 +15,16 @@ const oldMoods = Object.fromEntries(Object.entries(feelings).map(([key, value]) 
 const newMoods = { loop:'두 표정 이어 보기', square:'하늘색 네모눈', sharp:'분홍 사선눈' };
 const q = new URLSearchParams(location.search);
 const classCode = q.get('class');
+const kmaId=q.get('kma'),soloCode=q.get('solo');
 let classReceipt;
-if (/^[A-F0-9]{7}$/.test(classCode || '')) {
+if(kmaId) {
+  const code=classCode||soloCode||'';
+  el('activity-back').href=classCode?'/badge/classroom/?'+new URLSearchParams({code:classCode}):'/badge/solo/?'+new URLSearchParams({station:kmaId});
+  el('activity-back').textContent=classCode?'우리 모둠 활동으로':'내 관측 기록으로';
+  if(/^[A-F0-9]{7}$/.test(code)) {
+    try {const v=JSON.parse(sessionStorage.getItem('kma.receipt.'+code));if(v?.provider==='KMA-ASOS'&&v.record?.id===kmaId&&v.record.observedAt===q.get('at'))classReceipt=v;} catch {}
+  }
+} else if (/^[A-F0-9]{7}$/.test(classCode || '')) {
   el('activity-back').href = '/badge/classroom/?'+new URLSearchParams({code:classCode});
   el('activity-back').textContent = '우리 모둠 활동으로';
   try { classReceipt=JSON.parse(sessionStorage.getItem('keyring-class-v1.receipt.'+classCode)); } catch { /* Private browsing. */ }
@@ -71,7 +79,7 @@ function stopCode() {
 function selection() {
   if (mode === 'code') return { program: editor.read(), voice: el('speech-style').value };
   if (mode === 'weather') {
-    if (!weather.value || (weather.value.source !== 'lesson' && Date.now()/1000 - weather.value.time > 3600)) {
+    if (!weather.value || (!['lesson','kma'].includes(weather.value.source) && Date.now()/1000 - weather.value.time > 3600)) {
       weather.open();
       throw new Error('지금 날씨를 새로 받은 뒤 보내 주세요.');
     }
@@ -157,7 +165,7 @@ eye.addEventListener('change',()=>{
   if (!Object.hasOwn(getMoods(),mood)) mood=Object.keys(getMoods())[0];
   moodButtons(); controlsChanged();
 });
-const weather = createWeatherPanel(() => { if (mode === 'weather' && !operation) controlsChanged(); }, q.get('city'), q.get('sample'), classReceipt);
+const weather = createWeatherPanel(() => { if (mode === 'weather' && !operation) controlsChanged(); }, q.get('city'), q.get('sample'), classReceipt, kmaId);
 const tabs = ['code','preset','photo','weather'];
 function selectTab(tab) {
   stopCode();

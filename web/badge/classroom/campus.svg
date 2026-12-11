@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 340" preserveAspectRatio="none">
+  <defs>
+    <pattern id="grass" width="20" height="20" patternUnits="userSpaceOnUse"><path d="m3 5 2-3m10 13 1.5-2" fill="none" stroke="#c5dbc4" stroke-width="1.4"/></pattern>
+    <pattern id="beds" x="0" y="0" width="14" height="12" patternUnits="userSpaceOnUse" patternTransform="rotate(-12)"><rect width="14" height="12" fill="#c5dabb"/><path d="M0 6h14" stroke="#a2bf96" stroke-width="5"/></pattern>
+  </defs>
+  <rect width="720" height="340" fill="#e2ebdb"/><rect width="720" height="340" fill="url(#grass)"/>
+  <path d="M-20 178 Q130 153 210 171 T435 170 T745 158 M254-20 Q241 81 265 159 T267 360 M445 330 Q446 253 498 176 T499-22" fill="none" stroke="#c9c7b8" stroke-width="22"/>
+  <path d="M-20 178 Q130 153 210 171 T435 170 T745 158 M254-20 Q241 81 265 159 T267 360 M445 330 Q446 253 498 176 T499-22" fill="none" stroke="#faf6e7" stroke-width="17"/>
+  <g transform="rotate(-7 130 95)"><rect x="35" y="46" width="181" height="93" rx="45" fill="#c79377"/><rect x="43" y="53" width="166" height="79" rx="39" fill="none" stroke="#f4d7bf"/><rect x="54" y="62" width="143" height="60" rx="30" fill="#b7c99d"/><path d="M125 64v56M78 72h94v39H78z" fill="none" stroke="#ecf0d9"/></g>
+  <g fill="#c6d2cb" stroke="#a3b5a9" stroke-width="2"><path d="M310 53h109v63h-29V94h-80z"/><path d="M537 42h109v74h-31V67h-78z"/><path d="M307 205h84v44h-84z"/><path d="M375 263h42v32h-42z"/></g>
+  <rect x="47" y="212" width="153" height="77" rx="17" fill="url(#beds)" stroke="#abbe9e" stroke-width="2"/>
+  <path d="M541 242q13-36 48-30t54 1q30 0 30 30t-47 40q-19 23-64 10t-21-51z" fill="#b2d3d1" stroke="#90b9ba" stroke-width="3"/>
+  <g fill="#a4c1a4" stroke="#94b494" stroke-width="2"><circle cx="32" cy="27" r="12"/><circle cx="199" cy="20" r="13"/><circle cx="433" cy="47" r="10"/><circle cx="689" cy="103" r="13"/><circle cx="210" cy="292" r="12"/><circle cx="483" cy="286" r="11"/><circle cx="34" cy="309" r="9"/></g>
+</svg>

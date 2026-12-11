@@ -1,5 +1,13 @@
 # Vercel 웹앱 배포
 
+## 학급 날씨 수업 운영
+
+온라인 첫 화면에서 교사가 수업을 열면 24시간 유효한 코드가 생깁니다. 학생은 모둠당 기기 한 대로 입장합니다. 교사는 설명과 학급 지도를 오가며 장면을 열고, 학생은 이전에 열린 장면으로 돌아가 기록을 보완할 수 있습니다. 같은 탭을 새로 고치면 기존 수업으로 복귀합니다. 교사는 수업 종료 후 같은 탭에서 새 수업을 열 수 있습니다.
+
+학급 기록은 기존 aiapp 프로젝트의 전용 스키마 `keyring_weather_class`에 저장합니다. 브라우저는 `keyring-weather-class` Edge Function에만 요청합니다. 서비스 전용 RPC의 정의는 `classroom/weather-class.sql`에 있습니다. Edge Function을 배포할 때 `classroom/index.ts`를 진입점으로 사용하고 `web/badge/lesson-data.mjs`를 저장소와 같은 경로에 함께 포함합니다. 함수가 수업별 참여 토큰을 확인하며 관리자 키는 함수 환경에만 있습니다. 수업 전용 레코드는 만료 후 새 수업 생성 시 정리됩니다.
+
+전자칠판은 약 2.5초마다, 학생 화면은 약 4초마다 열린 수업의 변경 사항을 확인합니다. 운영 연결 검사는 `KEYRING_LIVE_CLASS=1 npx playwright test tests/browser/badge-classroom.spec.js`로 실행합니다. 이 검사는 별도 수업을 만들고 마치면 종료합니다.
+
 기존 온라인 주소는 **[keyring-swart.vercel.app](https://keyring-swart.vercel.app)**입니다. Vercel에는 `web/`의 스마트폰용 웹앱을 배포합니다. 브라우저에서 JavaScript가 실행되어 꾸미기·블록코딩·날씨 화면, 프로그램 미리 실행과 JSON 파일 다운로드를 제공합니다. 서버 프로그램이 필요 없는 정적 배포 방식입니다. ESP32 펌웨어를 빌드하거나 업로드하는 작업은 별개입니다.
 
 ## 배포 설정

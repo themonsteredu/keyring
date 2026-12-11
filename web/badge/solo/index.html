@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#f7f7f2">
+  <title>날씨 데이터 탐구 · 키링 스튜디오</title>
+  <link rel="stylesheet" href="/badge/studio.css">
+  <link rel="stylesheet" href="/badge/lesson.css">
+  <script type="module" src="/badge/lesson.mjs"></script>
+</head>
+<body class="lesson">
+  <header class="course-header">
+    <a class="wordmark" href="/badge/">키링 스튜디오</a>
+    <nav class="course-nav" aria-label="수업 순서"><span aria-current="step">1. 날씨 데이터 탐구</span><span>2. 키링 꾸미기</span></nav>
+  </header>
+  <main>
+    <div class="lesson-intro">
+      <h1>키링 속 날씨는 어디서 올까?</h1>
+      <p>관측소에서 잰 기온 한 건을 골라 내 키링에 도착할 때까지 추적해 보세요.</p>
+    </div>
+    <nav class="lesson-path" aria-label="날씨 데이터 탐구 단계">
+      <button type="button" aria-current="step">관측</button><button type="button" disabled>전송·수집</button>
+      <button type="button" disabled>AI 품질 검사</button><button type="button" disabled>제공·표시</button>
+    </nav>
+    <div class="lesson-grid">
+      <section class="lesson-task" aria-label="탐구 활동">
+        <div class="task-body">
+          <div id="observe-step">
+            <h2 tabindex="-1">어느 관측소의 기록을 따라갈까요?</h2>
+            <p>오전 10시, 두 지점의 온도계와 습도계가 남긴 기록이에요. 키링에 담고 싶은 관측 지점을 고르세요.</p>
+            <fieldset class="station-choices">
+              <legend class="sr-only">관측소 선택</legend>
+              <div id="station-options"></div>
+            </fieldset>
+          </div>
+          <div id="collect-step" hidden>
+            <h2 tabindex="-1">수집 서버에서 내 기록을 찾아요</h2>
+            <p>관측소가 통신망으로 보낸 기록이 기상기관의 수집 서버에 도착했어요. 내가 고른 지점과 관측 시각이 모두 일치하는 행을 찾으세요.</p>
+            <table class="data-table"><caption class="sr-only">서버에 도착한 관측 기록</caption>
+              <thead><tr><th scope="col">관측소</th><th scope="col">관측 시각</th><th scope="col">기온</th><th scope="col">습도</th></tr></thead><tbody id="packet-rows"></tbody>
+            </table>
+          </div>
+          <div id="quality-step" hidden>
+            <h2 tabindex="-1">어느 센서를 다시 확인해야 할까요?</h2>
+            <p>이전 기록으로 AI를 학습시켜 오늘의 10분간 기온 변화를 검사해 보세요.</p>
+            <details class="training-details">
+              <summary>학습용 기록 살펴보기</summary>
+              <p>사람이 점검한 사례예요. AI는 변화폭이 가장 비슷한 세 사례에서 더 많은 쪽으로 분류해요.</p>
+              <table class="data-table"><caption class="sr-only">날짜별 학습 자료, 10분 동안의 기온 변화폭</caption><thead><tr><th>학습일</th><th>평소 변화</th><th>재확인 사례</th></tr></thead><tbody id="training-rows"></tbody></table>
+            </details>
+            <fieldset class="training-days"><legend>학습에 쓸 날</legend><div id="day-options"></div></fieldset>
+            <button type="button" id="train-model" class="action-secondary">AI 학습하고 검사하기</button>
+            <table class="data-table quality-table"><caption class="sr-only">오늘 세 관측소의 기온 검사</caption><thead><tr><th>관측소</th><th>09:50</th><th>10:00</th><th>AI 판정</th></tr></thead><tbody id="quality-rows"></tbody></table>
+            <fieldset id="quality-decision" class="choice-list" hidden>
+              <legend>옥상 기록을 어떻게 처리할까요?</legend>
+              <button type="button" data-answer="average">두 지점의 평균값으로 바로 바꾼다</button>
+              <button type="button" data-answer="verify">이웃 지점의 기록과 옥상 센서 상태를 확인한다</button>
+            </fieldset>
+          </div>
+          <div id="display-step" hidden>
+            <h2 tabindex="-1">키링에 뜬 숫자는 몇 시의 날씨일까요?</h2>
+            <p>웹앱은 날씨 서비스에 지점과 시각을 지정해 자료를 요청해요. 이처럼 두 프로그램이 자료를 주고받는 약속을 API라고 해요.</p>
+            <ol class="time-strip" aria-label="수업용 데이터 이동 기록"><li><span>센서 관측</span><strong>10:00</strong></li><li><span>웹앱 수신</span><strong>10:05</strong></li><li><span>키링에 표시</span><strong>10:20</strong></li></ol>
+            <fieldset id="time-choices" class="choice-list time-choices"><legend>키링에 표시된 기온의 기준 시각</legend>
+              <button type="button" data-answer="observed">10시</button><button type="button" data-answer="received">10시 5분</button><button type="button" data-answer="displayed">10시 20분</button>
+            </fieldset>
+          </div>
+          <p id="lesson-feedback" role="status" aria-live="polite"></p>
+        </div>
+        <div class="lesson-actions">
+          <button type="button" id="lesson-back" class="back" hidden>이전 단계</button>
+          <button type="button" id="lesson-next" class="action-primary">관측 기록 보내기</button>
+        </div>
+      </section>
+      <aside class="lesson-record" aria-label="선택한 관측 기록">
+        <div class="record-head"><h2>내 관측 기록</h2><span>수업용 모의 자료</span></div>
+        <div class="record-visual">
+          <div class="sample-device"><canvas id="lesson-face" width="320" height="320" aria-label="선택한 날씨의 키링 미리보기"></canvas></div>
+        </div>
+        <div class="record-facts">
+          <p><strong id="record-place">광주 운동장</strong><span>오전 10시 관측</span></p>
+          <dl><div><dt>기온</dt><dd id="record-temperature">18°C</dd></div><div><dt>습도</dt><dd id="record-humidity">64%</dd></div></dl>
+        </div>
+      </aside>
+    </div>
+    <noscript>날씨 데이터 탐구에는 자바스크립트가 필요해요. 브라우저 설정에서 자바스크립트를 켜 주세요.</noscript>
+  </main>
+</body>
+</html>

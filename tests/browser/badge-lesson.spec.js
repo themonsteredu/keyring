@@ -7,7 +7,7 @@ test('a student traces an observation, checks the AI result and exports the same
     forecasts.push(route.request().url());
     return route.fulfill({status:503, body:''});
   });
-  await page.goto('/badge/');
+  await page.goto('/badge/solo/');
   await expect(page.getByRole('heading',{level:1})).toHaveText('키링 속 날씨는 어디서 올까?');
   await expect(page.locator('#badge-workspace')).toHaveCount(0);
   await expect(page.locator('.lesson-path button').nth(1)).toBeDisabled();
@@ -59,7 +59,7 @@ test('a student traces an observation, checks the AI result and exports the same
 });
 
 test('changing the traced station updates its packet and shared expression links still open the editor', async ({page}) => {
-  await page.goto('/badge/');
+  await page.goto('/badge/solo/');
   await page.locator('#lesson-next').click();
   await page.getByRole('button',{name:'운동장 10:00 기록 선택'}).click();
   await page.locator('#lesson-next').click();

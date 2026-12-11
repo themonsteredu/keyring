@@ -1,5 +1,5 @@
 import { WMO_CODES, weatherKind, WEATHER_LABELS } from '../weather.mjs';
-import { ensureWeatherFont } from './weather-face.mjs';
+import { prepareWeatherDisplay } from './weather-face.mjs';
 
 export const featuredCities = [
   ['광주광역시',35.1595,126.8526], ['보성',34.7715,127.0801], ['나주',35.0157,126.7108],
@@ -97,7 +97,7 @@ export function createWeatherPanel(onChange) {
     el('weather-update').disabled = true;
     onChange();
     try {
-      const [next] = await Promise.all([getCityWeather(city, request.signal), ensureWeatherFont()]);
+      const [next] = await Promise.all([getCityWeather(city, request.signal), prepareWeatherDisplay()]);
       if (weatherRequest !== request) return;
       snapshot = next;
       notices.textContent = '현지 시각 ' + next.stamp + ' 기준';

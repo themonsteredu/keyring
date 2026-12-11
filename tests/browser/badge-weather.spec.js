@@ -132,3 +132,38 @@ test('weather waits for the bundled font, retries, and fits just the two reading
   expect(info.words.every(([,font]) => font.includes('S-Core Dream Weather'))).toBe(true);
   expect(info.radius).toBeLessThan(178);
 });
+
+test('weather charm artwork can be retried and every sky moves above stationary readings', async ({page}) => {
+  let offline = true;
+  await page.route('**/art/weather-felt.webp',route => offline ? route.abort() : route.continue());
+  await page.route(forecast,route => route.fulfill({json:current()}));
+  await page.goto('/badge/?tab=weather');
+  await expect(page.locator('#weather-report')).toContainText('날씨 그림');
+  await expect(page.locator('#weather-download')).toBeDisabled();
+  offline = false;
+  await page.locator('#weather-update').click();
+  await expect(page.locator('#weather-download')).toBeEnabled();
+  const scenes = await page.evaluate(async () => {
+    const {drawWeatherFace} = await import('/badge/weather-face.mjs');
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 200;
+    const ctx = canvas.getContext('2d',{alpha:false});
+    const kinds = ['sun','moon','partly','cloud','rain','snow','fog','storm'];
+    return kinds.map(kind => {
+      const weather = {kind,isDay:kind !== 'moon',temperature:'8°C',humidity:57};
+      drawWeatherFace(canvas,weather,0);
+      const first = ctx.getImageData(0,0,200,200).data;
+      drawWeatherFace(canvas,weather,8);
+      const next = ctx.getImageData(0,0,200,200).data;
+      const below = 200*110*4;
+      return {
+        kind, moves:first.subarray(0,below).some((v,i) => v !== next[i]),
+        readingsFixed:first.subarray(below).every((v,i) => v === next[below+i])
+      };
+    });
+  });
+  for (const scene of scenes) {
+    expect(scene.moves,scene.kind).toBe(true);
+    expect(scene.readingsFixed,scene.kind).toBe(true);
+  }
+});

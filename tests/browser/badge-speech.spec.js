@@ -3,7 +3,7 @@ const { test, expect } = require('@playwright/test');
 test('students can change a feeling and type their own second line in the talking badge', async ({ page }) => {
   test.setTimeout(75000);
   await page.setViewportSize({ width: 1280, height: 800 });
-  await page.goto('/badge/');
+  await page.goto('/badge/studio/');
   await expect(page.getByRole('button', { name: '블록 코딩', exact: true })).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByLabel('대사 목소리')).toHaveValue('clear');
   await page.getByLabel('연속 재생').uncheck();
@@ -38,7 +38,7 @@ test('USB export embeds actual speech even when the classroom preview is muted',
       return window.testFile;
     };
   });
-  await page.goto('/badge/');
+  await page.goto('/badge/studio/');
   await page.locator('#voice-on').uncheck();
   await page.getByRole('button', { name: 'USB 드라이브에 저장' }).click();
   await expect(page.locator('#status')).toContainText('저장 완료');
@@ -65,7 +65,7 @@ test('USB export embeds actual speech even when the classroom preview is muted',
 });
 
 test('round preview and speech blocks fit on a phone and stop on switching tools', async ({ page }) => {
-  await page.goto('/badge/');
+  await page.goto('/badge/studio/');
   await expect(page.locator('#badge-workspace .blocklySvg').first()).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.locator('#run-code').click();
@@ -78,7 +78,7 @@ test('round preview and speech blocks fit on a phone and stop on switching tools
 });
 
 test('voice choice reaches preview and output, and recordings keep their own PCM', async ({ page }) => {
-  await page.goto('/badge/');
+  await page.goto('/badge/studio/');
   const result = await page.evaluate(async () => {
     const { synthesize } = await import('/badge/voice.mjs');
     const { makeSequence } = await import('/badge/sequence.mjs');
@@ -131,7 +131,7 @@ test('two consecutive lines sound in later rounds and sound again after stop and
       return source;
     };
   });
-  await page.goto('/badge/');
+  await page.goto('/badge/studio/');
   await expect(page.getByLabel('연속 재생')).toBeChecked();
   await page.evaluate(() => {
     const ws = Blockly.getMainWorkspace();

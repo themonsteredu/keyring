@@ -64,7 +64,7 @@ function stopCode() {
 function selection() {
   if (mode === 'code') return { program: editor.read(), voice: el('speech-style').value };
   if (mode === 'weather') {
-    if (!weather.value || Date.now()/1000 - weather.value.time > 3600) {
+    if (!weather.value || (weather.value.source !== 'lesson' && Date.now()/1000 - weather.value.time > 3600)) {
       weather.open();
       throw new Error('지금 날씨를 새로 받은 뒤 보내 주세요.');
     }
@@ -150,7 +150,7 @@ eye.addEventListener('change',()=>{
   if (!Object.hasOwn(getMoods(),mood)) mood=Object.keys(getMoods())[0];
   moodButtons(); controlsChanged();
 });
-const weather = createWeatherPanel(() => { if (mode === 'weather' && !operation) controlsChanged(); }, q.get('city'));
+const weather = createWeatherPanel(() => { if (mode === 'weather' && !operation) controlsChanged(); }, q.get('city'), q.get('sample'));
 const tabs = ['code','preset','photo','weather'];
 function selectTab(tab) {
   stopCode();

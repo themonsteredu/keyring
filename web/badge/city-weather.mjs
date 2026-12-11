@@ -1,5 +1,6 @@
 import { WMO_CODES, weatherKind, WEATHER_LABELS } from '../weather.mjs';
 import { prepareWeatherDisplay } from './weather-face.mjs';
+import { lessonWeather } from './lesson-data.mjs';
 
 export const featuredCities = [
   ['광주광역시',35.1595,126.8526], ['보성',34.7715,127.0801], ['나주',35.0157,126.7108],
@@ -69,10 +70,12 @@ export async function getCityWeather(city, signal) {
     time:point.time, stamp, isDay:Boolean(point.is_day), ...faceFor(point.weather_code, point.is_day)};
 }
 
-export function createWeatherPanel(onChange, initialCityName) {
+export function createWeatherPanel(onChange, initialCityName, sampleId) {
   const el = id => document.getElementById(id);
   const select = el('weather-city'), query = el('city-query'), results = el('city-results');
   const notices = el('weather-report'), searchStatus = el('city-search-status');
+  const help = el('weather-help'), liveHelp = help.textContent;
+  const sample = lessonWeather(sampleId);
   const cities = new Map();
   let snapshot = null, weatherRequest = null, searchRequest = null;
 
@@ -88,22 +91,30 @@ export function createWeatherPanel(onChange, initialCityName) {
     const key = addCity(city);
     if (city.name === initialCityName) select.value = key;
   }
+  if (sample) {
+    select.add(new Option('내 관측 기록 · '+sample.city+' '+sample.stamp, 'lesson'), 0);
+    select.value = 'lesson';
+  }
 
   async function refresh() {
     weatherRequest?.abort();
     const request = new AbortController();
     weatherRequest = request;
+    const inLesson = Boolean(sample && select.value === 'lesson');
     const city = cities.get(select.value);
     snapshot = null;
     notices.dataset.error = 'false';
-    notices.textContent = city.name + ' 날씨를 받고 있어요…';
+    notices.textContent = inLesson ? '수업 관측 기록을 열고 있어요…' : city.name + ' 날씨를 받고 있어요…';
+    el('weather-update').textContent = inLesson ? '수업 기록 다시 열기' : '날씨 새로 받기';
+    el('weather-credit').hidden = inLesson;
+    help.textContent = inLesson ? '첫 활동에서 확인한 모의 자료예요. 다른 도시를 선택하면 현재 날씨를 받아요.' : liveHelp;
     el('weather-update').disabled = true;
     onChange();
     try {
-      const [next] = await Promise.all([getCityWeather(city, request.signal), prepareWeatherDisplay()]);
+      const [next] = await Promise.all([inLesson ? sample : getCityWeather(city, request.signal), prepareWeatherDisplay()]);
       if (weatherRequest !== request) return;
       snapshot = next;
-      notices.textContent = '현지 시각 ' + next.stamp + ' 기준';
+      notices.textContent = inLesson ? '수업용 모의 자료 · 오전 '+next.stamp+' 관측' : '현지 시각 ' + next.stamp + ' 기준';
     } catch (error) {
       if (weatherRequest !== request) return;
       notices.dataset.error = 'true';
@@ -169,7 +180,7 @@ export function createWeatherPanel(onChange, initialCityName) {
   return {
     get value() { return snapshot; },
     open() {
-      if (!weatherRequest && (!snapshot || Date.now() / 1000 - snapshot.time >= 900)) refresh();
+      if (!weatherRequest && (!snapshot || (snapshot.source !== 'lesson' && Date.now() / 1000 - snapshot.time >= 900))) refresh();
     }
   };
 }

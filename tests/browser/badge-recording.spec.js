@@ -19,7 +19,7 @@ test('record, listen, insert and export the same microphone clip with its captio
       return window.recordingFile;
     };
   });
-  await page.goto('/badge/');
+  await page.goto('/badge/studio/');
   await page.locator('#mic-panel summary').click();
   await page.locator('#mic-start').click();
   await expect(page.locator('#mic-status')).toContainText('녹음 중');
@@ -69,7 +69,7 @@ test('no microphone access at startup, denied and late permissions leave text bl
       }); });
     };
   });
-  await page.goto('/badge/');
+  await page.goto('/badge/studio/');
   expect(await page.evaluate(() => window.micRequests)).toBe(0);
   await page.locator('#mic-panel summary').click();
   await page.locator('#mic-start').click();

@@ -11,7 +11,7 @@ test('USB save writes the four-second expression to the chosen file without Blue
       return root;
     };
   });
-  await page.goto('/badge/');
+  await page.goto('/badge/studio/');
   await page.getByRole('button', { name: '움직이는 표정' }).click();
   await expect(page.locator('#send')).toBeDisabled();
   await page.getByRole('button', { name: 'USB 드라이브에 저장' }).click();
@@ -49,7 +49,7 @@ test('closing the save dialog and a failed disk write both leave the editor usab
       };
     };
   });
-  await page.goto('/badge/');
+  await page.goto('/badge/studio/');
   const save = page.getByRole('button', { name: 'USB 드라이브에 저장' });
   await save.click();
   await expect(page.locator('#status')).toContainText('취소');
@@ -65,7 +65,7 @@ test('devices without a native save picker keep their Bluetooth action', async (
     window.showSaveFilePicker = undefined;
     Object.defineProperty(navigator, 'bluetooth', { configurable: true, value: { requestDevice() {} } });
   });
-  await page.goto('/badge/');
+  await page.goto('/badge/studio/');
   await expect(page.locator('#usb-save')).toBeHidden();
   await expect(page.locator('#send')).toBeEnabled();
 });
@@ -75,7 +75,7 @@ test('Windows offers the AutoPlay settings page on request while USB saving rema
     Object.defineProperty(navigator, 'userAgentData', { configurable: true, value: { platform: 'Windows' } });
     window.showSaveFilePicker = async () => { throw new DOMException('Cancelled', 'AbortError'); };
   });
-  await page.goto('/badge/');
+  await page.goto('/badge/studio/');
   await expect(page.locator('#usb-save')).toBeEnabled();
   await page.locator('#usb-autoplay summary').click();
   await expect(page.getByRole('link', { name: 'Windows 자동 실행 설정 열기' })).toHaveAttribute('href', 'ms-settings:autoplay');
@@ -86,7 +86,7 @@ test('USB AutoPlay guidance stays hidden on a tablet', async ({ page }) => {
   await page.addInitScript(() => {
     Object.defineProperty(navigator, 'userAgentData', { configurable: true, value: { platform: 'Android' } });
   });
-  await page.goto('/badge/');
+  await page.goto('/badge/studio/');
   await expect(page.locator('#usb-autoplay')).toBeHidden();
 });
 
@@ -94,7 +94,7 @@ test('USB replaces the last work, migrates old studio videos and preserves unrel
   await page.addInitScript(() => {
     window.showDirectoryPicker = async () => (await navigator.storage.getDirectory()).getDirectoryHandle('BAG', { create:true });
   });
-  await page.goto('/badge/');
+  await page.goto('/badge/studio/');
   await page.locator('#preset-tab').click();
   await page.locator('#usb-save').click();
   await expect(page.locator('#status')).toContainText('저장 완료');

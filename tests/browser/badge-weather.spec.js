@@ -13,7 +13,7 @@ test('a city weather face downloads as the same animated video written to the ba
     window.showDirectoryPicker = async () => (await navigator.storage.getDirectory()).getDirectoryHandle('BAG',{create:true});
   });
   await page.route(forecast, route => route.fulfill({json:current()}));
-  await page.goto('/badge/');
+  await page.goto('/badge/studio/');
   await page.getByRole('button',{name:'도시 날씨'}).click();
   await expect(page.locator('#caption')).toHaveText('광주광역시 · 비 · 7.5°C · 습도 82%');
   await expect(page.locator('#weather-report')).toContainText('현지 시각');

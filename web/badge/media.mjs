@@ -131,6 +131,10 @@ export async function encodeExpression(design, { width, height, jpegQuality = 0.
     }
     frames.push(cache.get(key));
   }
-  return buildMjpgAvi(frames, { width, height, fps: animatedFace ? glowFps : 3,
-    comment:design.weather ? 'Weather data: Open-Meteo (https://open-meteo.com/), CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)' : undefined });
+  let comment;
+  if (design.weather) {
+    comment = design.weather.source === 'lesson' ? 'MOAKIT classroom weather simulation, observation at 10:00 KST' :
+      'Weather data: Open-Meteo (https://open-meteo.com/), CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)';
+  }
+  return buildMjpgAvi(frames, { width, height, fps: animatedFace ? glowFps : 3, comment });
 }

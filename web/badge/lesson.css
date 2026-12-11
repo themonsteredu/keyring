@@ -1,0 +1,111 @@
+@font-face {
+  font-family: "Lesson Dream";
+  src: url("./fonts/SCDream6.otf") format("opentype");
+  font-weight: 600;
+  font-display: swap;
+}
+.course-header .wordmark,.lesson h1,.lesson h2,.record-facts dd,.action-primary {
+  font-family: "Lesson Dream","Malgun Gothic",sans-serif;
+  font-weight: 600;
+}
+.course-nav { display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
+.course-nav [aria-current] { color:#225744; }
+.course-nav > * + * { padding-left:12px; border-left:1px solid #bbc9bc; }
+.lesson { background:#f6f7f2; }
+.lesson main { padding-top:clamp(24px,4vw,56px); }
+.lesson-intro h1 { font-size:clamp(1.85rem,4.5vw,3.35rem); margin-bottom:10px; }
+.lesson-intro p,.task-body > div > p,.training-details p { margin:0; color:#50655b; line-height:1.65; }
+.lesson-intro p { font-size:clamp(1rem,1.6vw,1.13rem); }
+.lesson-path { display:grid; grid-template-columns:repeat(4, minmax(0,1fr)); gap:8px; margin:28px 0 20px; }
+.lesson-path button { padding:11px 0; background:transparent; border:0; border-top:4px solid #cdd7ce; text-align:left; color:#465c52; min-height:44px; font-weight:650; }
+.lesson-path button:disabled { opacity:1; color:#64736a; }
+.lesson-path button[aria-current] { color:#1e5741; border-color:#25604a; }
+.lesson-path button[data-complete=true] { border-color:#86ad93; }
+.lesson-grid { display:grid; grid-template-columns:minmax(0,1.6fr) minmax(265px,.85fr); gap:22px; align-items:start; }
+.lesson-task,.lesson-record { border:1px solid #ccd7cd; border-radius:20px; overflow:hidden; }
+.lesson-task { background:#fff; }
+.task-body,.lesson-actions { padding:clamp(20px,3vw,34px); }
+.task-body { padding-bottom:12px; }
+.lesson h2 { letter-spacing:-.045em; line-height:1.38; }
+.task-body h2 { margin:0 0 9px; font-size:clamp(1.28rem,2.7vw,1.8rem); }
+.task-body h2:focus { outline:none; }
+.task-body > div > p { margin-bottom:20px; }
+.station-choices #station-options { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
+.station-option { background:#fcfdf9; border:1.5px solid #cdd7cf; border-radius:13px; display:grid; grid-template-columns:1fr auto; gap:10px; padding:18px; cursor:pointer; }
+.station-option:has(:checked) { background:#e9f3eb; border-color:#387655; }
+.station-option:has(:focus-visible) { outline:3px solid #2967b2; outline-offset:2px; }
+.station-option input,.training-days input { width:18px; height:18px; accent-color:#215943; margin:0; }
+.station-option strong { font-size:1.15rem; }
+.station-option small { grid-column:1/-1; color:#456154; font-size:.95rem; font-variant-numeric:tabular-nums; }
+.lesson-actions { display:flex; justify-content:space-between; align-items:center; gap:12px; padding-top:14px; border-top:1px solid #e5eae3; }
+.lesson-actions button,.action-secondary,.choice-list button { min-height:45px; padding:10px 16px; border-radius:9px; line-height:1.45; }
+.lesson-actions .back { background:transparent; border:1px solid #cbd6ce; color:var(--ink); }
+.action-primary { background:#225b45; color:#fff; border:1px solid #225b45; margin-left:auto; }
+.action-primary:not(:disabled):hover { background:#164732; }
+.action-secondary { background:#edf4ec; border:1px solid #abc7b2; color:#194834; font-weight:650; }
+.lesson-record { background:#e7efe5; }
+.record-head,.record-facts p,.record-facts dl,.record-facts dl div { display:flex; align-items:center; }
+.record-head { justify-content:space-between; gap:7px; padding:20px 22px 0; }
+.record-head h2 { margin:0; font-size:1.08rem; }
+.record-head span,.record-facts span { font-size:.86rem; color:#466052; }
+.record-visual { display:grid; place-items:center; min-height:172px; padding:22px 0; background-image:radial-gradient(#b3c8b5 1px,transparent 1px); background-size:13px 13px; background-clip:content-box; }
+.sample-device { width:min(53%,188px); aspect-ratio:1; position:relative; padding:7px; background:linear-gradient(135deg,#ededdf,#aab4a8); border:1px solid #93a091; border-radius:50%; box-shadow:0 8px 17px #3345372e; }
+.sample-device:before { content:""; position:absolute; z-index:0; width:25px; height:27px; border-radius:55%; border:4px solid #aab3a7; box-shadow:inset 0 0 0 1px #6d7c71; right:7%; top:-5%; transform:rotate(30deg); }
+.sample-device canvas { display:block; width:100%; aspect-ratio:1; position:relative; border-radius:50%; border:3px solid #28392f; background:#cddfd3; }
+.record-facts { border-top:1px solid #c4d3c4; background:#f6faf4; padding:16px 22px; }
+.record-facts p,.record-facts dl { margin:0; justify-content:space-between; gap:8px; }
+.record-facts dl { margin-top:10px; justify-content:start; gap:22px; }
+.record-facts dl div { gap:6px; }
+.record-facts dt { color:#456154; font-size:.9rem; }
+.record-facts dd { margin:0; font-size:1.12rem; }
+.data-table { width:100%; border-collapse:collapse; text-align:left; font-variant-numeric:tabular-nums; }
+.data-table th,.data-table td { border-bottom:1px solid #e1e7df; padding:10px 7px; }
+.data-table th { color:#526459; font-size:.88rem; background:#f4f7f2; font-weight:650; }
+.data-table td { font-size:.96rem; }
+.data-table tr[data-chosen=true] { background:#eaf3ea; }
+.data-table button { min-height:44px; padding:5px 10px; color:#225b45; border:1px solid #b7cbbb; border-radius:7px; background:white; font-weight:650; }
+.data-table tr[data-chosen=true] button { background:#225b45; color:white; }
+.data-table td[data-review=true] { color:#914317; font-weight:700; }
+.training-details { padding:10px 0; border-block:1px solid #d6e0d6; margin-bottom:12px; }
+.training-details summary { cursor:pointer; padding:5px 0; color:#255940; font-weight:650; }
+.training-details p { margin:8px 0; }
+.training-days { display:flex; align-items:center; gap:10px; margin:12px 0 6px; }
+.lesson fieldset:not(.station-choices) legend { font-size:1rem; font-weight:650; margin-bottom:5px; }
+#day-options { display:flex; flex-wrap:wrap; gap:14px; }
+#day-options label { display:flex; align-items:center; gap:5px; min-height:42px; cursor:pointer; }
+.quality-table,.choice-list { margin-top:16px; }
+.choice-list button { text-align:left; background:#fff; border:1px solid #c5d1c7; color:var(--ink); margin:3px 4px 3px 0; }
+.choice-list button[aria-pressed=true] { background:#e8f2e8; border-color:#518165; }
+.time-strip { list-style:none; display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); margin:12px 0 22px; padding:0; background:#eef4eb; border-radius:12px; }
+.time-strip li { padding:13px 11px; }
+.time-strip span,.time-strip strong { display:block; }
+.time-strip span { color:#476253; font-size:.91rem; }
+.time-strip strong { margin-top:4px; font-variant-numeric:tabular-nums; font-size:1.2rem; }
+#lesson-feedback { line-height:1.55; margin:16px 0 8px; color:#285f40; }
+#lesson-feedback:empty { margin:0; }
+#lesson-feedback[data-error=true] { color:#914317; }
+@media(max-width:760px) {
+  .lesson-grid { grid-template-columns:1fr; gap:14px; }
+  .lesson-record { display:grid; grid-template-columns:minmax(105px,.6fr) minmax(180px,1.3fr); }
+  .record-head,.record-facts { grid-column:2; }
+  .record-head { align-self:end; padding:12px 14px 0 0; flex-wrap:wrap; }
+  .record-visual { grid-column:1; grid-row:1/3; min-height:115px; padding:12px 6px; }
+  .sample-device { width:min(86%,105px); padding:4px; }
+  .sample-device:before { width:16px; height:17px; border-width:3px; }
+  .record-facts { background:transparent; border:0; padding:9px 14px 12px 0; }
+  .record-facts p { flex-wrap:wrap; justify-content:start; }
+  .record-facts dl { margin-top:4px; gap:13px; }
+}
+@media(max-width:550px) {
+  .course-header { height:auto; min-height:58px; gap:8px; flex-wrap:wrap; padding:9px 0; }
+  .course-nav { gap:7px; }
+  .course-nav > * { font-size:.78rem; }
+  .course-nav > * + * { padding-left:7px; }
+  .lesson-path { gap:5px; margin:18px 0 12px; }
+  .lesson-path button { text-align:center; font-size:.89rem; }
+  .station-option { padding:12px 10px; gap:9px 2px; }
+  .station-option small { font-size:.88rem; }
+  .data-table td,.data-table th { padding:7px 3px; font-size:.87rem; }
+  .time-strip li { padding:10px 6px; text-align:center; }
+  .time-strip span { font-size:.82rem; }
+}

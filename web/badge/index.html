@@ -4,111 +4,87 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="theme-color" content="#f7f7f2">
-  <title>내 표정 키링 · 키링 스튜디오</title>
+  <title>날씨 데이터 탐구 · 키링 스튜디오</title>
   <link rel="stylesheet" href="/badge/studio.css">
-  <script defer src="/vendor/blockly/blockly_compressed.js"></script>
-  <script defer src="/vendor/blockly/ko.js"></script>
-  <script type="module" src="/badge/studio.mjs"></script>
+  <link rel="stylesheet" href="/badge/lesson.css">
+  <script type="module" src="/badge/lesson.mjs"></script>
 </head>
-<body>
-  <header><a href="/">키링 스튜디오</a><nav><span>원형 배지 E01</span><a href="/oled">OLED 키링</a></nav></header>
+<body class="lesson">
+  <header class="course-header">
+    <a class="wordmark" href="/badge/">키링 스튜디오</a>
+    <nav class="course-nav" aria-label="수업 순서"><span aria-current="step">1. 날씨 데이터 탐구</span><span>2. 키링 꾸미기</span></nav>
+  </header>
   <main>
-    <h1>내 표정 키링</h1>
-    <div class="layout">
-      <section class="preview" aria-label="원형 배지 미리보기">
-        <div class="preview-label">내 키링</div>
-        <div class="bezel"><canvas id="face" width="368" height="368" aria-label="키링에 표시할 그림"></canvas></div>
-        <p id="caption">행복한 눈</p>
-      </section>
-      <section class="editor" aria-label="표정 만들기">
-        <fieldset id="controls">
-          <legend class="sr-only">키링 만들기</legend>
-          <div class="tabs" role="group" aria-label="만들기 도구">
-            <button type="button" id="code-tab" aria-pressed="true">블록 코딩</button>
-            <button type="button" id="preset-tab" aria-pressed="false">움직이는 표정</button>
-            <button type="button" id="photo-tab" aria-pressed="false">내 그림·사진</button>
-            <button type="button" id="weather-tab" aria-pressed="false">도시 날씨</button>
-          </div>
-          <div id="code-panel">
-            <div id="badge-workspace" aria-label="표정과 말하기 블록 편집기"></div>
-            <div class="playbar">
-              <button type="button" id="run-code">▶ 실행</button>
-              <button type="button" id="stop-code" disabled>멈추기</button>
-              <label for="speech-style" class="style-choice"><span class="sr-only">대사 목소리</span>
-                <select id="speech-style"><option value="clear">맑은 목소리 (AI)</option><option value="robot">로봇 목소리</option></select>
-              </label>
-              <label><input type="checkbox" id="loop-code" checked>연속 재생</label>
-              <label><input type="checkbox" id="voice-on" checked>미리보기 소리</label>
-            </div>
-            <p id="code-status" role="status">말하기 블록의 흰색 글자 칸을 눌러 내 대사를 써 보세요.</p>
-            <details id="mic-panel">
-              <summary>내 목소리 녹음</summary>
-              <div class="mic-actions">
-                <button type="button" id="mic-start">녹음 시작</button>
-                <button type="button" id="mic-stop" hidden>녹음 마치기</button>
-                <span id="mic-time" hidden aria-hidden="true"></span>
-              </div>
-              <div id="mic-review" hidden>
-                <label for="mic-caption">자막 (선택)</label>
-                <input id="mic-caption" type="text" maxlength="48" placeholder="예) 우리 같이 놀자!" autocomplete="off">
-                <div class="mic-actions">
-                  <button type="button" id="mic-listen">녹음 듣기</button>
-                  <button type="button" id="mic-add">블록에 넣기</button>
-                </div>
-              </div>
-              <p id="mic-status" role="status">한 번에 10초까지 녹음할 수 있어요.</p>
-            </details>
-          </div>
-          <div id="preset-panel" hidden>
-            <div id="moods" role="group" aria-label="표정"></div>
-            <label class="eyes">눈 모양<select id="eyes"><option value="glow">빛나는 로봇 눈</option><option value="rabbit">말랑눈</option><option value="cat">초롱눈</option><option value="bear">웃음눈</option><option value="turtle">콩알눈</option><option value="monster">네모눈</option></select></label>
-          </div>
-          <div id="photo-panel" hidden>
-            <label class="file" for="picture">그림·사진 선택<input type="file" id="picture" accept="image/*"></label>
-            <p>앨범의 사진이나 직접 그린 그림 한 장을 담아요.</p>
-            <div id="crop" hidden>
-              <label>크기<input id="zoom" type="range" min="1" max="2.5" step=".05" value="1"></label>
-              <label>가로 위치<input id="shift-x" type="range" min="0" max="1" step=".01" value=".5"></label>
-              <label>세로 위치<input id="shift-y" type="range" min="0" max="1" step=".01" value=".5"></label>
-            </div>
-          </div>
-          <div id="weather-panel" hidden>
-            <label for="weather-city">날씨를 담을 도시</label>
-            <div class="weather-row">
-              <select id="weather-city"></select>
-              <button type="button" id="weather-update">날씨 새로 받기</button>
-            </div>
-            <p id="weather-report" role="status"></p>
-            <details id="city-search">
-              <summary>다른 도시 찾기</summary>
-              <div class="weather-row">
-                <label class="sr-only" for="city-query">검색할 도시 이름</label>
-                <input type="search" id="city-query" placeholder="예) 강릉, 파리" autocomplete="off" maxlength="80">
-                <button type="button" id="find-city" disabled>검색</button>
-              </div>
-              <p id="city-search-status" role="status"></p>
-              <div id="city-results"></div>
-            </details>
-            <p class="weather-help">키링에는 받아 온 시각의 날씨가 담겨요. 날씨가 바뀌면 새로 받아 보내 주세요.</p>
-            <button type="button" id="weather-download" disabled>날씨 영상 다운로드</button>
-            <p class="weather-credit">날씨 <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Open-Meteo</a> · 지명 <a href="https://www.geonames.org/" target="_blank" rel="noopener noreferrer">GeoNames</a> · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a></p>
-          </div>
-        </fieldset>
-        <p id="platform" hidden></p>
-        <div class="actions">
-          <button type="button" class="send" id="send" disabled>블루투스로 보내기</button>
-          <button type="button" class="usb" id="usb-save" hidden disabled>USB 드라이브에 저장</button>
-          <button type="button" class="cancel" id="cancel" hidden>취소</button>
-        </div>
-        <progress id="progress" value="0" max="100" hidden aria-label="배지 전송 진행률"></progress>
-        <p class="status" id="status" role="status" aria-live="polite">표정을 준비하고 있어요.</p>
-        <details id="usb-autoplay" hidden>
-          <summary>USB를 꽂을 때 폴더가 열려요</summary>
-          <p>이 PC에서 <b>이동식 드라이브 → 아무 작업 안 함</b>을 선택하세요. 다른 이동식 USB에도 적용돼요.</p>
-          <a href="ms-settings:autoplay">Windows 자동 실행 설정 열기</a>
-        </details>
-      </section>
+    <div class="lesson-intro">
+      <h1>키링 속 날씨는 어디서 올까?</h1>
+      <p>관측소에서 잰 기온 한 건을 골라 내 키링에 도착할 때까지 추적해 보세요.</p>
     </div>
+    <nav class="lesson-path" aria-label="날씨 데이터 탐구 단계">
+      <button type="button" aria-current="step">관측</button><button type="button" disabled>전송·수집</button>
+      <button type="button" disabled>AI 품질 검사</button><button type="button" disabled>제공·표시</button>
+    </nav>
+    <div class="lesson-grid">
+      <section class="lesson-task" aria-label="탐구 활동">
+        <div class="task-body">
+          <div id="observe-step">
+            <h2 tabindex="-1">어느 관측소의 기록을 따라갈까요?</h2>
+            <p>오전 10시, 두 지점의 온도계와 습도계가 남긴 기록이에요. 키링에 담고 싶은 관측 지점을 고르세요.</p>
+            <fieldset class="station-choices">
+              <legend class="sr-only">관측소 선택</legend>
+              <div id="station-options"></div>
+            </fieldset>
+          </div>
+          <div id="collect-step" hidden>
+            <h2 tabindex="-1">수집 서버에서 내 기록을 찾아요</h2>
+            <p>관측소가 통신망으로 보낸 기록이 기상기관의 수집 서버에 도착했어요. 내가 고른 지점과 관측 시각이 모두 일치하는 행을 찾으세요.</p>
+            <table class="data-table"><caption class="sr-only">서버에 도착한 관측 기록</caption>
+              <thead><tr><th scope="col">관측소</th><th scope="col">관측 시각</th><th scope="col">기온</th><th scope="col">습도</th></tr></thead><tbody id="packet-rows"></tbody>
+            </table>
+          </div>
+          <div id="quality-step" hidden>
+            <h2 tabindex="-1">어느 센서를 다시 확인해야 할까요?</h2>
+            <p>이전 기록으로 AI를 학습시켜 오늘의 10분간 기온 변화를 검사해 보세요.</p>
+            <details class="training-details">
+              <summary>학습용 기록 살펴보기</summary>
+              <p>사람이 점검한 사례예요. AI는 변화폭이 가장 비슷한 세 사례에서 더 많은 쪽으로 분류해요.</p>
+              <table class="data-table"><caption class="sr-only">날짜별 학습 자료, 10분 동안의 기온 변화폭</caption><thead><tr><th>학습일</th><th>평소 변화</th><th>재확인 사례</th></tr></thead><tbody id="training-rows"></tbody></table>
+            </details>
+            <fieldset class="training-days"><legend>학습에 쓸 날</legend><div id="day-options"></div></fieldset>
+            <button type="button" id="train-model" class="action-secondary">AI 학습하고 검사하기</button>
+            <table class="data-table quality-table"><caption class="sr-only">오늘 세 관측소의 기온 검사</caption><thead><tr><th>관측소</th><th>09:50</th><th>10:00</th><th>AI 판정</th></tr></thead><tbody id="quality-rows"></tbody></table>
+            <fieldset id="quality-decision" class="choice-list" hidden>
+              <legend>옥상 기록을 어떻게 처리할까요?</legend>
+              <button type="button" data-answer="average">두 지점의 평균값으로 바로 바꾼다</button>
+              <button type="button" data-answer="verify">이웃 지점의 기록과 옥상 센서 상태를 확인한다</button>
+            </fieldset>
+          </div>
+          <div id="display-step" hidden>
+            <h2 tabindex="-1">키링에 뜬 숫자는 몇 시의 날씨일까요?</h2>
+            <p>웹앱은 날씨 서비스에 지점과 시각을 지정해 자료를 요청해요. 이처럼 두 프로그램이 자료를 주고받는 약속을 API라고 해요.</p>
+            <ol class="time-strip" aria-label="수업용 데이터 이동 기록"><li><span>센서 관측</span><strong>10:00</strong></li><li><span>웹앱 수신</span><strong>10:05</strong></li><li><span>키링에 표시</span><strong>10:20</strong></li></ol>
+            <fieldset id="time-choices" class="choice-list time-choices"><legend>키링에 표시된 기온의 기준 시각</legend>
+              <button type="button" data-answer="observed">10시</button><button type="button" data-answer="received">10시 5분</button><button type="button" data-answer="displayed">10시 20분</button>
+            </fieldset>
+          </div>
+          <p id="lesson-feedback" role="status" aria-live="polite"></p>
+        </div>
+        <div class="lesson-actions">
+          <button type="button" id="lesson-back" class="back" hidden>이전 단계</button>
+          <button type="button" id="lesson-next" class="action-primary">관측 기록 보내기</button>
+        </div>
+      </section>
+      <aside class="lesson-record" aria-label="선택한 관측 기록">
+        <div class="record-head"><h2>내 관측 기록</h2><span>수업용 모의 자료</span></div>
+        <div class="record-visual">
+          <div class="sample-device"><canvas id="lesson-face" width="320" height="320" aria-label="선택한 날씨의 키링 미리보기"></canvas></div>
+        </div>
+        <div class="record-facts">
+          <p><strong id="record-place">광주 운동장</strong><span>오전 10시 관측</span></p>
+          <dl><div><dt>기온</dt><dd id="record-temperature">18°C</dd></div><div><dt>습도</dt><dd id="record-humidity">64%</dd></div></dl>
+        </div>
+      </aside>
+    </div>
+    <noscript>날씨 데이터 탐구에는 자바스크립트가 필요해요. 브라우저 설정에서 자바스크립트를 켜 주세요.</noscript>
   </main>
 </body>
 </html>

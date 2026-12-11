@@ -69,7 +69,7 @@ export async function getCityWeather(city, signal) {
     time:point.time, stamp, isDay:Boolean(point.is_day), ...faceFor(point.weather_code, point.is_day)};
 }
 
-export function createWeatherPanel(onChange) {
+export function createWeatherPanel(onChange, initialCityName) {
   const el = id => document.getElementById(id);
   const select = el('weather-city'), query = el('city-query'), results = el('city-results');
   const notices = el('weather-report'), searchStatus = el('city-search-status');
@@ -84,7 +84,10 @@ export function createWeatherPanel(onChange) {
     }
     return key;
   }
-  featuredCities.forEach(addCity);
+  for (const city of featuredCities) {
+    const key = addCity(city);
+    if (city.name === initialCityName) select.value = key;
+  }
 
   async function refresh() {
     weatherRequest?.abort();

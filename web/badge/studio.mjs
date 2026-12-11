@@ -150,7 +150,7 @@ eye.addEventListener('change',()=>{
   if (!Object.hasOwn(getMoods(),mood)) mood=Object.keys(getMoods())[0];
   moodButtons(); controlsChanged();
 });
-const weather = createWeatherPanel(() => { if (mode === 'weather' && !operation) controlsChanged(); });
+const weather = createWeatherPanel(() => { if (mode === 'weather' && !operation) controlsChanged(); }, q.get('city'));
 const tabs = ['code','preset','photo','weather'];
 function selectTab(tab) {
   stopCode();

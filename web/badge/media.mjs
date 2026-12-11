@@ -1,5 +1,5 @@
 import { drawGlow, glowFrames, glowFps } from './glow.mjs';
-import { drawWeatherFace, ensureWeatherFont } from './weather-face.mjs';
+import { drawWeatherFace, prepareWeatherDisplay } from './weather-face.mjs';
 import { buildMjpgAvi } from './vendor/avi-builder.mjs';
 import { makeSequence } from './sequence.mjs';
 import { audioRate } from './voice.mjs';
@@ -119,7 +119,7 @@ export async function encodeExpression(design, { width, height, jpegQuality = 0.
     }
     return buildMjpgAvi(frames, { width, height, fps: glowFps, audio: timeline.audio, sampleRate: audioRate });
   }
-  if (design.weather) await ensureWeatherFont();
+  if (design.weather) await prepareWeatherDisplay();
   const animatedFace = design.weather || (!design.image && design.eye === 'glow');
   const sequence = design.image ? [0,0,0] : animatedFace ? Array.from({length:glowFrames}, (_,i)=>i) : phases;
   for (const phase of sequence) {

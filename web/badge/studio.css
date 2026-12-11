@@ -15,6 +15,7 @@ section{border:1px solid var(--line);border-radius:23px}
 canvas#face{width:100%;display:block;border-radius:50%;aspect-ratio:1}
 .preview p{font-weight:700;font-size:1.06rem;margin:9px 0 2px}
 body:has(#weather-tab[aria-pressed=true]) #caption,#weather-panel label[for=weather-city]{font-family:"S-Core Dream Weather",sans-serif;font-weight:700}
+body:has(#weather-tab[aria-pressed=true]) .preview{background:linear-gradient(145deg,#fff3e8,#f6f0e9 62%,#eaf2ec);border-color:#e4d9ce}
 .editor{padding:clamp(20px,3vw,32px);background:#fff}
 fieldset{margin:0;padding:0;border:0;min-width:0}
 legend{font-size:1.26rem;font-weight:800;letter-spacing:-.035em;padding:0;margin-bottom:16px}

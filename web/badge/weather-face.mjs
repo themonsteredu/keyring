@@ -148,35 +148,43 @@ function scene(ctx,weather,phase) {
   }
 }
 
-function drawReading(ctx,value,unit,centerY,size,unitSize,maxWidth) {
-  const humidity = unit === '%';
-  const valueFont = '700 '+size+'px "'+family+'"';
-  const unitFont = '700 '+unitSize+'px "'+family+'"';
-  const prefix = humidity ? 9.6 : 0;
+function drawReadings(ctx,weather) {
+  const temperature = weather.temperature.slice(0,-2);
+  const humidity = String(weather.humidity);
+  const valueFont = '700 19px "'+family+'"';
+  const unitFont = '700 9.5px "'+family+'"';
+  const rowWidth = 78, groupGap = 7, unitGap = 2.2;
+  const chipPadding = 2.6, dropSize = 8, dropGap = 1.4;
   ctx.save();
   ctx.textAlign = 'left';
   ctx.textBaseline = 'alphabetic';
   ctx.font = valueFont;
-  const width = ctx.measureText(value).width;
+  const tempDigits = ctx.measureText(temperature).width;
+  const humidityDigits = ctx.measureText(humidity).width;
   const digits = ctx.measureText('0');
-  ctx.font = unitFont;
-  const total = prefix+width+1+ctx.measureText(unit).width;
-  const scale = Math.min(1,maxWidth/total);
-  ctx.translate(50,centerY);
-  ctx.scale(scale,scale);
-  const x = -total/2;
   const baseline = (digits.actualBoundingBoxAscent-digits.actualBoundingBoxDescent)/2;
-
-  if (humidity) {
-    ctx.fillStyle = '#d9ebe2';
-    ctx.beginPath(); ctx.roundRect(x-3.2,-9,total+6.4,18,9); ctx.fill();
-    charm(ctx,'drop',x+4,0,10,-.13);
-  }
-  ctx.fillStyle = humidity ? '#315e60' : '#543b39';
-  ctx.font = valueFont;
-  ctx.fillText(value,x+prefix,baseline);
   ctx.font = unitFont;
-  ctx.fillText(unit,x+prefix+width+1,baseline);
+  const tempWidth = tempDigits+unitGap+ctx.measureText('°C').width;
+  const chipWidth = chipPadding*2+dropSize+dropGap+humidityDigits+unitGap+ctx.measureText('%').width;
+  // Scale both readings together; the clear space between them stays fixed on the badge.
+  const contentWidth = tempWidth+chipWidth;
+  const scale = Math.min(1,(rowWidth-groupGap)/contentWidth);
+  ctx.translate((100-groupGap-contentWidth*scale)/2,68.5);
+  ctx.scale(scale,scale);
+
+  function drawValue(value,unit,x,digitWidth,color) {
+    ctx.fillStyle = color;
+    ctx.font = valueFont;
+    ctx.fillText(value,x,baseline);
+    ctx.font = unitFont;
+    ctx.fillText(unit,x+digitWidth+unitGap,baseline);
+  }
+  drawValue(temperature,'°C',0,tempDigits,'#543b39');
+  const chipX = tempWidth+groupGap/scale;
+  ctx.fillStyle = '#d9ebe2';
+  ctx.beginPath(); ctx.roundRect(chipX,-10,chipWidth,20,10); ctx.fill();
+  charm(ctx,'drop',chipX+chipPadding+dropSize/2,0,dropSize);
+  drawValue(humidity,'%',chipX+chipPadding+dropSize+dropGap,humidityDigits,'#315e60');
   ctx.restore();
 }
 
@@ -208,8 +216,7 @@ export function drawWeatherFace(canvas,weather,frame=0) {
   backdrop(ctx,skies[sky] || skies.cloud);
   if (weather && atlas) {
     scene(ctx,weather,phase);
-    drawReading(ctx,weather.temperature.slice(0,-2),'°C',63,24.8,13.3,74);
-    drawReading(ctx,String(weather.humidity),'%',82.1,17,10,56);
+    drawReadings(ctx,weather);
   } else {
     pending(ctx,phase);
   }

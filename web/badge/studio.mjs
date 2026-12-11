@@ -14,6 +14,13 @@ const el = (id) => document.getElementById(id);
 const oldMoods = Object.fromEntries(Object.entries(feelings).map(([key, value]) => [key, value.label]));
 const newMoods = { loop:'두 표정 이어 보기', square:'하늘색 네모눈', sharp:'분홍 사선눈' };
 const q = new URLSearchParams(location.search);
+const classCode = q.get('class');
+let classReceipt;
+if (/^[A-F0-9]{7}$/.test(classCode || '')) {
+  el('activity-back').href = '/badge/classroom/?'+new URLSearchParams({code:classCode});
+  el('activity-back').textContent = '우리 모둠 활동으로';
+  try { classReceipt=JSON.parse(sessionStorage.getItem('keyring-class-v1.receipt.'+classCode)); } catch { /* Private browsing. */ }
+}
 const eye = el('eyes');
 if (Array.from(eye.options).some((o)=>o.value===q.get('eye'))) eye.value=q.get('eye');
 const getMoods = () => eye.value === 'glow' ? newMoods : oldMoods;
@@ -150,7 +157,7 @@ eye.addEventListener('change',()=>{
   if (!Object.hasOwn(getMoods(),mood)) mood=Object.keys(getMoods())[0];
   moodButtons(); controlsChanged();
 });
-const weather = createWeatherPanel(() => { if (mode === 'weather' && !operation) controlsChanged(); }, q.get('city'), q.get('sample'));
+const weather = createWeatherPanel(() => { if (mode === 'weather' && !operation) controlsChanged(); }, q.get('city'), q.get('sample'), classReceipt);
 const tabs = ['code','preset','photo','weather'];
 function selectTab(tab) {
   stopCode();

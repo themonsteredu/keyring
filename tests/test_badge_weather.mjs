@@ -1,6 +1,19 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { getCityWeather, featuredCities } from '../web/badge/city-weather.mjs';
+import {fitClassModel,weatherFromReceipt} from '../web/badge/lesson-data.mjs';
+
+test('class training uses both student labels and the badge preserves the received snapshot', () => {
+  const partial=[];partial[1]='review';
+  assert.equal(fitClassModel(partial),null);
+  const example={before:18,temperature:20.8};
+  assert.notEqual(fitClassModel(['normal','normal']).needsReview(example),
+    fitClassModel(['review','review']).needsReview(example));
+  const receipt={observed:'10:00',sensor:{id:'library',temperature:17.7,humidity:69}};
+  assert.equal(weatherFromReceipt(receipt,'library').temperature,'17.7°C');
+  assert.equal(weatherFromReceipt(receipt,'library').humidity,69);
+  assert.equal(weatherFromReceipt(receipt,'roof'),null);
+});
 
 test('current conditions select day, night and each weather expression', async t => {
   const point = {time:Math.floor(Date.now()/1000), temperature_2m:-1.4, relative_humidity_2m:56, weather_code:0, is_day:1};

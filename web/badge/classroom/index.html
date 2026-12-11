@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="ko"><head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#f5f6ef">
+  <title>학급 날씨 탐구 · 키링 스튜디오</title>
+  <link rel="stylesheet" href="/badge/classroom/class.css">
+  <script type="module" src="/badge/classroom/class.mjs"></script>
+</head><body>
+  <header class="mast"><a class="brand" href="/badge/">키링 스튜디오</a><span id="role-title">학급 날씨 탐구</span></header>
+  <main>
+    <section id="connection" class="connect-card" aria-live="polite">
+      <h1 id="connection-title">수업에 연결하고 있어요</h1><p id="connection-note"></p>
+      <button type="button" id="retry" hidden>다시 연결</button> <a class="plain-link" href="/badge/">첫 화면으로</a>
+    </section>
+    <div id="room" hidden>
+      <div class="room-title"><div><p class="kicker" id="identity"></p><h1>우리 반 날씨 관측소</h1></div>
+        <div class="code-tag"><span>수업코드</span><strong id="room-code"></strong><button id="copy-link" type="button" hidden>학생 링크 복사</button></div></div>
+      <nav class="stage-nav" id="stage-nav" aria-label="수업 장면"></nav>
+      <div class="viewbar"><div id="teacher-views" hidden><button id="explain-tab" type="button" aria-pressed="true">설명 화면</button><button id="map-tab" type="button" aria-pressed="false">학급 지도</button></div>
+        <span id="room-count"></span></div>
+      <div id="scene"></div>
+      <p id="action-status" role="status" aria-live="polite"></p>
+      <div class="room-footer"><div class="footer-actions" id="pacing"></div><button id="close-class" type="button" class="quiet" hidden>수업 종료</button></div>
+      <p id="sync-state" role="status"></p>
+    </div>
+  </main>
+</body></html>

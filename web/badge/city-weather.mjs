@@ -1,6 +1,6 @@
 import { WMO_CODES, weatherKind, WEATHER_LABELS } from '../weather.mjs';
 import { prepareWeatherDisplay } from './weather-face.mjs';
-import { lessonWeather } from './lesson-data.mjs';
+import { lessonWeather, weatherFromReceipt } from './lesson-data.mjs';
 
 export const featuredCities = [
   ['광주광역시',35.1595,126.8526], ['보성',34.7715,127.0801], ['나주',35.0157,126.7108],
@@ -70,12 +70,12 @@ export async function getCityWeather(city, signal) {
     time:point.time, stamp, isDay:Boolean(point.is_day), ...faceFor(point.weather_code, point.is_day)};
 }
 
-export function createWeatherPanel(onChange, initialCityName, sampleId) {
+export function createWeatherPanel(onChange, initialCityName, sampleId, receipt) {
   const el = id => document.getElementById(id);
   const select = el('weather-city'), query = el('city-query'), results = el('city-results');
   const notices = el('weather-report'), searchStatus = el('city-search-status');
   const help = el('weather-help'), liveHelp = help.textContent;
-  const sample = lessonWeather(sampleId);
+  const sample = weatherFromReceipt(receipt,sampleId) || lessonWeather(sampleId);
   const cities = new Map();
   let snapshot = null, weatherRequest = null, searchRequest = null;
 

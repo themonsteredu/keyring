@@ -36,9 +36,9 @@ export async function loadHour(at,fetcher=fetch) {
   if(b.observedAt!==at) throw Error('The source returned a different hour');
   return b;
 }
-export async function loadKma(fetcher=fetch,now=Date.now()) {
+export async function loadKma(fetcher=fetch,now=Date.now(),usable=()=>true) {
   for(const n of [0,1]) {
-    try {return await loadHour(hourAt(now-n*3600e3),fetcher);}
+    try {const b=await loadHour(hourAt(now-n*3600e3),fetcher);if(usable(b))return b;}
     catch { /* Try the previous published hourly table. */ }
   }
   throw Error('KMA did not return an hourly observation');

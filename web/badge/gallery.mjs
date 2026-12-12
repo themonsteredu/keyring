@@ -153,7 +153,7 @@ export function createGallery(io, deviceId) {
   }
 
   return {
-    async inspect(handle) {
+    async inspect(handle, failedNames = []) {
       storage = handle;
       try {
         const root = await directory([0]);
@@ -164,7 +164,19 @@ export function createGallery(io, deviceId) {
         const files = entries.filter(entry => entry.file).map(entry => entry.name);
         if (bag || files.some(name => artworkNames.includes(name) || isLegacyArtworkName(name))) listed = new Set(files);
       } catch (error) { io.checkConnection(error); }
-      return [...new Set([...known, ...(listed || [])])];
+      // The album index can lag behind a completed write. If a name was
+      // already sent, require two fresh listings with none of those names.
+      if (failedNames.length && listed && !failedNames.some(name => listed.has(name))) {
+        await new Promise(resolve => setTimeout(resolve, 350));
+        try {
+          const again = await directory(galleryPath);
+          for (const entry of again) if (entry.file) listed.add(entry.name);
+        } catch (error) { io.checkConnection(error); listed = null; }
+      }
+      if (failedNames.length && (!listed || failedNames.some(name => listed.has(name)))) {
+        throw new Error('배지가 파일을 쓰지 못했어요. (E01-1 · 최종 저장) 중복 저장을 막기 위해 멈췄어요. 배지 앨범을 확인해 주세요.');
+      }
+      return [...new Set([...known, ...(listed || []), ...failedNames])];
     },
     async retire(current, expected) {
       await verifySaved(current, expected);

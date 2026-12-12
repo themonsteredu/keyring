@@ -108,16 +108,38 @@ function addCoveredRange(ranges, start, end) {
 
 export class FileChecksumError extends Error {}
 
+// Only an explicit negative finish is a write rejection. Missing responses
+// after a filename are ambiguous and must never take this recovery path.
+export class FileWriteError extends Error {
+  constructor(written, total, proposed) {
+    const percent = Math.floor(100 * written / total);
+    const stage = proposed.size ? '최종 저장' : !written ? '파일 준비' :
+      written === total ? '파일 확인' : '전송 중 ' + (percent ? percent + '%' : '1% 미만');
+    super('배지가 파일을 쓰지 못했어요. (E01-1 · ' + stage + ') ' +
+      (proposed.size ? '배지 앨범과 남은 공간을 확인해 주세요.' : 'USB를 분리하고 배지를 껐다 켜 주세요.'));
+    this.name = 'FileWriteError';
+    this.proposed = [...proposed.values()];
+  }
+}
+
 export async function sendFile(io, bytes, progress, names = mediaFileNames(), checkpoint = {}) {
   if (!(bytes instanceof Uint8Array) || bytes.length === 0 || bytes.length > 8 * 1024 * 1024) {
     throw new Error('배지에 담을 그림의 크기를 확인해 주세요.');
   }
   let seq = 0;
   const next = io.nextSequence || (() => seq++ & 255);
+  const proposed = new Map();
+  const writeFailed = p => p.request && p.op === 0x1c && p.data[0] === 1;
+  async function rejectWrite(packet, written) {
+    await io.write(response(packet.op, packet.seq));
+    throw new FileWriteError(written, bytes.length, proposed);
+  }
   async function exchange(op, payload) {
     const id = next();
     await io.write(command(op, id, payload));
-    const reply = await io.take((m) => !m.request && m.op === op && m.seq === id);
+    const reply = await io.take((m) => (!m.request && m.op === op && m.seq === id) ||
+      (op === 0x1b && writeFailed(m)));
+    if (writeFailed(reply)) return rejectWrite(reply, 0);
     if (reply.status !== 0) throw new Error('배지가 전송을 거절했어요. 저장 공간과 연결을 확인해 주세요.');
     return reply.data;
   }
@@ -148,7 +170,6 @@ export async function sendFile(io, bytes, progress, names = mediaFileNames(), ch
   let covered = [];
   let coveredBytes = 0;
   let firstRange = true;
-  const proposed = new Map();
   let finalName;
   let complete = false;
   for (;;) {
@@ -158,10 +179,11 @@ export async function sendFile(io, bytes, progress, names = mediaFileNames(), ch
       throw new Error('키링이 ' + Math.floor(100 * coveredBytes / bytes.length) + '%에서 전송을 중단했어요. USB로 BAG 폴더에 저장할 수 있어요.');
     }
     if (packet.op === 0x1c) {
+      if (writeFailed(packet)) return rejectWrite(packet, coveredBytes);
       await io.write(response(packet.op, packet.seq));
       const reason = packet.data[0];
       if (reason !== 0) {
-        const messages = { 1:'파일을 쓰지 못했어요', 2:'받은 데이터가 파일 범위를 벗어났어요', 3:'받은 파일의 검사값이 달라요' };
+        const messages = { 2:'받은 데이터가 파일 범위를 벗어났어요', 3:'받은 파일의 검사값이 달라요' };
         const message = '키링에서 저장을 마치지 못했어요. ' + (messages[reason] || '키링이 저장을 확인하지 않았어요') +
           (reason === undefined ? '.' : ' (E01-' + reason + ').') + ' USB로 BAG 폴더에 저장할 수 있어요.';
         throw reason === 3 ? new FileChecksumError(message) : new Error(message);
@@ -198,6 +220,10 @@ export async function sendFile(io, bytes, progress, names = mediaFileNames(), ch
         .map(([lo, hi]) => [lo, Math.min(hi, startByte)]);
     }
     for (let pos = startByte, part = 0; pos < end; pos += chunkSize, part++) {
+      // A rejection can arrive while a range is still being written.
+      // Stop at a complete RCSP frame instead of sending the rest of the range.
+      const failure = io.takePending?.(writeFailed);
+      if (failure) return rejectWrite(failure, coveredBytes);
       const block = bytes.subarray(pos, Math.min(pos + chunkSize, end));
       const checksum = usesCRC ? u16(crc16(block)) : [];
       await writeData(command(1, next(), [0x1d, part & 255, ...checksum, ...block], false));

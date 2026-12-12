@@ -222,21 +222,22 @@ test('aborting an outstanding payload stops every later fragment', async () => {
 
 // A badge that negotiates 490-byte RCSP blocks, asks for byte ranges, then
 // requests the final filename. Each new link starts a new receiver and handshake.
-function transferringBadge(file, onPacket = () => {}, gallery = { files:new Map() }) {
+function transferringBadge(original, onPacket = () => {}, gallery = { files:new Map() }) {
   const sessions = [];
   let receive;
   const peer = badge({ onWrite(op, notify) {
     if (op !== 0x60) return;
-    const session = { bytes: new Uint8Array(file.length), offset: 0, committed: false };
+    const file = sessions.length && gallery.smaller ? gallery.smaller : original;
+    const session = { bytes: new Uint8Array(file.length), offset: 0, committed: false, maxFragment:0 };
     if (gallery.resumeFrom) {
       session.offset = sessions.length ? gallery.resumeFrom : 490;
       if (sessions.length) session.bytes.set(sessions[0].bytes.subarray(0, session.offset));
     }
     sessions.push(session);
-    receive = mediaReceiver(session);
+    receive = mediaReceiver(session, file);
     notify(0x61, [0]);
   } });
-  function mediaReceiver(session) {
+  function mediaReceiver(session, file) {
     const decode = frameReader(false), auth = new BadgeAuth();
     const notify = bytes => peer.mediaRead.notify(bytes);
     let authenticated = false, first = true, queued = [], windowEnd = 0;
@@ -255,6 +256,7 @@ function transferringBadge(file, onPacket = () => {}, gallery = { files:new Map(
       notify(command(0x1d, 10, [0, ...u16(length), ...u32(session.offset)]));
     }
     return fragment => {
+      session.maxFragment = Math.max(session.maxFragment,fragment.length);
       if (!authenticated && fragment.length <= 17 && fragment[0] <= 2) {
         first = false;
         for (const bytes of queued) queueMicrotask(() => notify(bytes));
@@ -302,6 +304,10 @@ function transferringBadge(file, onPacket = () => {}, gallery = { files:new Map(
           const first = packet.data[2] * 256 + packet.data[3], count = packet.data[1];
           const isRoot = packet.data[9] === 4;
           const entries = isRoot ? ['BAG'] : [...gallery.files.keys()];
+          if (!isRoot && gallery.delayedName && sessions.length === 2) {
+            entries.splice(entries.indexOf(gallery.delayedName), 1);
+            gallery.delayedName = null;
+          }
           if (!isRoot && gallery.hiddenListings > 0 && entries.includes(session.name)) {
             entries.splice(entries.indexOf(session.name), 1);
             gallery.hiddenListings--;
@@ -347,7 +353,10 @@ function transferringBadge(file, onPacket = () => {}, gallery = { files:new Map(
           session.bytes.set(block, session.offset);
           session.offset += block.length;
           onPacket('data', session, sessions.length, peer.device);
-          if (peer.device.gatt.connected && session.offset === windowEnd) nextRange();
+          if (gallery.failAt === session.offset && sessions.length <= (gallery.failCount || 1)) {
+            session.saveError = 1;
+            notify(command(0x1c, 13, [1]));
+          } else if (peer.device.gatt.connected && session.offset === windowEnd) nextRange();
           continue;
         }
         const replies = {
@@ -356,7 +365,13 @@ function transferringBadge(file, onPacket = () => {}, gallery = { files:new Map(
         };
         if (packet.op === 0x1b) {
           session.temporary = String.fromCharCode(...packet.data.slice(6)).split('\0')[0];
+          assert.deepEqual(packet.data.slice(0,4),u32(file.length));
           assert.equal(crc16(file), packet.data[4] * 256 + packet.data[5]);
+          if (gallery.failAt===0 && sessions.length===1) {
+            session.saveError=1;
+            notify(command(0x1c, 13, [1]));
+            continue;
+          }
         }
         notify(response(packet.op, packet.seq, replies[packet.op]));
         if (packet.op === 0x1b && !(gallery.stall===0x1d&&sessions.length===1)) nextRange();
@@ -572,4 +587,84 @@ test('an explicit file size rejection identifies S1B and never reconnects', asyn
   await assert.rejects(uploadExpression(device,async()=>file,()=>{},new AbortController().signal),/거절.*S1B/);
   assert.equal(sessions.length,1);
   assert.deepEqual([...files.keys()],['MOAKIT.AVI']);
+});
+
+for (const failAt of [0,490,1960]) {
+  test('E01-1 after '+failAt+' bytes stops the range immediately and sends a fresh, smaller weather movie once', async () => {
+    const original=new Uint8Array(68000).fill(1), smaller=new Uint8Array(31000).fill(2);
+    const files=new Map([['OTHER.AVI',new Uint8Array([3])]]);
+    const {device,sessions}=transferringBadge(original,undefined,{files,smaller,failAt});
+    const stages=[];
+    const result=await uploadExpression(device,()=>original,label=>stages.push(label),
+      new AbortController().signal,()=>smaller);
+    assert.equal(sessions.length,2);
+    assert.equal(sessions[0].offset,failAt);
+    assert.equal(sessions[0].committed,false);
+    assert.equal(sessions[1].committed,true);
+    assert.notEqual(sessions[0].temporary,sessions[1].temporary);
+    assert.ok(sessions[1].maxFragment<=20);
+    assert.ok(result.retried && result.reduced);
+    assert.equal(result.byteLength,smaller.length);
+    assert.deepEqual(files.get(result.name),smaller);
+    assert.equal(files.size,2);
+    assert.ok(stages.some(label=>label.includes('E01-1')));
+  });
+}
+
+test('late E01-1 followed by confirmed absence permits one smaller file under a spare name',async()=>{
+  const original=new Uint8Array(9000),smaller=new Uint8Array(6800).fill(39);
+  const gallery={files:new Map(),smaller,saveReasons:[1,0]};
+  const {device,sessions}=transferringBadge(original,undefined,gallery);
+  const result=await uploadExpression(device,()=>original,()=>{},new AbortController().signal,()=>smaller);
+  assert.notEqual(sessions[0].name,sessions[1].name);
+  assert.equal(sessions.length,2);
+  assert.deepEqual([...gallery.files],[[result.name,smaller]]);
+});
+
+for (const noDirectory of [false,true]) {
+  test('E01-1 with '+(noDirectory?'inaccessible':'occupied')+' final name blocks another write',async()=>{
+    const original=new Uint8Array(9000),smaller=new Uint8Array(6800).fill(39);
+    const gallery={files:new Map(),smaller,saveReasons:[1,0],noDirectory};
+    const {device,sessions}=transferringBadge(original,(kind,s)=>{
+      if (kind==='naming'&&!noDirectory) gallery.files.set(s.name,s.bytes.slice());
+    },gallery);
+    await assert.rejects(uploadExpression(device,()=>original,()=>{},new AbortController().signal,()=>smaller),/E01-1.*최종 저장.*중복/);
+    assert.equal(sessions.length,2);
+    assert.equal(sessions[1].temporary,undefined);
+    assert.equal(gallery.files.size,noDirectory ? 0 : 1);
+  });
+}
+
+test('two E01-1 responses show the write stage and leave the old project untouched',async()=>{
+  const original=new Uint8Array(68000),smaller=new Uint8Array(9800);
+  const old=buildMjpgAvi([new Uint8Array(2000)],{width:368,height:368});
+  const files=new Map([['MOAKIT.AVI',old]]);
+  const {device,sessions}=transferringBadge(original,undefined,{files,smaller,failAt:490,failCount:2});
+  await assert.rejects(uploadExpression(device,()=>original,()=>{},new AbortController().signal,()=>smaller),/E01-1 · 전송 중 5%/);
+  assert.equal(sessions.length,2);
+  assert.deepEqual([...files],[['MOAKIT.AVI',old]]);
+});
+
+test('a late directory entry after E01-1 cancels the second write before metadata',async()=>{
+  const file=new Uint8Array(9000),gallery={files:new Map(),saveReasons:[1,0]};
+  const {device,sessions}=transferringBadge(file,(kind,s)=>{
+    if(kind==='naming'){
+      gallery.files.set(s.name,file);
+      gallery.delayedName=s.name;
+    }
+  },gallery);
+  await assert.rejects(uploadExpression(device,()=>file,()=>{},new AbortController().signal,
+    ()=>file.slice(0,6000)),/최종 저장.*중복/);
+  assert.equal(sessions[1].temporary,undefined);
+  assert.equal(gallery.files.size,1);
+});
+
+test('cancel after E01-1 prevents retrying and preserves the old media',async()=>{
+  const original=new Uint8Array(68000), stop=new AbortController();
+  const {device,sessions}=transferringBadge(original,undefined,{files:new Map(),failAt:490});
+  await assert.rejects(uploadExpression(device,()=>original,label=>{
+    if(label.includes('E01-1')) stop.abort();
+  },stop.signal,()=>assert.fail('canceled upload')), {name:'AbortError'});
+  assert.equal(sessions.length,1);
+  assert.equal(sessions[0].committed,false);
 });

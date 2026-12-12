@@ -199,23 +199,31 @@ test('radio weather movie is prepared once, loops at native size and retains the
   await page.goto('/badge/studio/?tab=weather');
   await expect(page.locator('#weather-download')).toBeEnabled();
   const data=await page.evaluate(async()=>{
-    const {weatherMovie,encodeExpression}=await import('/badge/media.mjs');
+    const {weatherMovie,smallerWeatherMovie,encodeExpression}=await import('/badge/media.mjs');
     const {inspectMovie}=await import('/badge/check/avi.mjs');
     const value={city:'광주',kind:'rain',isDay:true,temperature:'7.5°C',humidity:82};
     const size={width:368,height:368};
     const old=await encodeExpression({weather:value},{...size,jpegQuality:.58});
     const radio=await weatherMovie(value,true);
+    const retry=await smallerWeatherMovie(value,size);
+    const r=inspectMovie(retry);
+    const recheck=await smallerWeatherMovie({...value,temperature:'12°C'},size);
+    const phase=i=>retry.slice(...r.video[i]);
+    const recovery={bytes:retry.length,frames:r.frames,width:r.width,seconds:r.seconds,
+      changed:retry.some((v,i)=>v!==recheck[i]),moved:phase(0).some((v,i)=>v!==phase(1)[i])};
     const a=inspectMovie(radio),usb=inspectMovie(await weatherMovie(value));
     const other=await weatherMovie({...value,humidity:72},true);
     const small=inspectMovie(await weatherMovie(value,true,{width:240,height:240}));
     const pic=i=>radio.slice(...a.video[i]);
-    return {old:old.length,bytes:radio.length,same:radio===await weatherMovie(value,true),size:a.width,
+    return {recovery,old:old.length,bytes:radio.length,same:radio===await weatherMovie(value,true),size:a.width,
       seconds:a.seconds,frames:a.frames,full:usb.frames,small:small.width,
       moved:pic(0).some((v,i)=>v!==pic(2)[i]),changed:radio.some((v,i)=>v!==other[i]),credit:new TextDecoder().decode(radio.slice(0,5746)).includes('Open-Meteo')};
   });
   expect(data).toMatchObject({same:true,size:368,seconds:2,frames:8,full:32,small:240,moved:true,changed:true,credit:true});
   expect(data.bytes).toBeLessThan(data.old*.32);
-  if(process.env.NEWS_SHOTS)console.log('Weather radio bytes',data.old,data.bytes);
+  expect(data.recovery).toMatchObject({frames:4,width:368,seconds:2,changed:true,moved:true});
+  expect(data.recovery.bytes).toBeLessThan(data.bytes*.6);
+  if(process.env.NEWS_SHOTS)console.log('Weather radio bytes',data.old,data.bytes,data.recovery.bytes);
 });
 
 test('a transient BAG disconnect waits for the chosen folder, writes once and supports cancellation',async({page})=>{

@@ -1,5 +1,5 @@
 import { BadgeAuth } from './vendor/jl-auth.mjs';
-import { bindPayload, command, FileChecksumError, frameReader, mediaFileNames, normalRequest, pictureSize, sendFile } from './protocol.mjs';
+import { bindPayload, command, FileChecksumError, FileWriteError, frameReader, mediaFileNames, normalRequest, pictureSize, sendFile } from './protocol.mjs';
 import { createGallery } from './gallery.mjs';
 
 const uuid = (suffix) => 'c2e6fd' + suffix + '-e966-1000-8000-bef9c223df6a';
@@ -41,7 +41,12 @@ function abortable(promise, signal, timeout = stageTimeout, timeoutMessage) {
 function inbox(signal) {
   const queue = [];
   let waiter;
+  function takePending(match) {
+    const i = queue.findIndex(match);
+    if (i >= 0) return queue.splice(i, 1)[0];
+  }
   return {
+    takePending,
     clear() { queue.length = 0; },
     drain(match) {
       const found = queue.filter(match);
@@ -59,8 +64,8 @@ function inbox(signal) {
     },
     async take(match, timeout, timeoutMessage) {
       if (signal.aborted) throw signal.reason;
-      const i = queue.findIndex(match);
-      if (i >= 0) return queue.splice(i, 1)[0];
+      const pending = takePending(match);
+      if (pending) return pending;
       try {
         return await abortable(new Promise((resolve) => { waiter = { match, resolve }; }), signal, timeout, timeoutMessage);
       } finally { waiter = null; }
@@ -164,13 +169,13 @@ class InterruptedTransfer extends Error {
   }
 }
 
-export function uploadExpression(device, makeMedia, onStage, signal) {
-  const upload = () => updateArtwork(device, makeMedia, onStage, signal);
+export function uploadExpression(device, makeMedia, onStage, signal, makeSmaller) {
+  const upload = () => updateArtwork(device, makeMedia, onStage, signal, makeSmaller);
   return device.id && globalThis.navigator?.locks
     ? navigator.locks.request('e01-update:' + device.id, {signal}, upload) : upload();
 }
 
-async function updateArtwork(device, makeMedia, onStage, signal) {
+async function updateArtwork(device, makeMedia, onStage, signal, makeSmaller) {
   const transfer = { names:mediaFileNames(), checkpoint:{} };
   let prepared, preparedSize;
   async function mediaFor(size, attemptSignal) {
@@ -187,8 +192,16 @@ async function updateArtwork(device, makeMedia, onStage, signal) {
     return await transferOnce(device, mediaFor, onStage, signal, transfer);
   } catch (error) {
     const rejectedFile = error instanceof FileChecksumError;
-    if (signal.aborted || (!rejectedFile && !(error instanceof InterruptedTransfer))) throw error;
-    if (rejectedFile) {
+    const reduce = error instanceof FileWriteError && typeof makeSmaller === 'function';
+    if (signal.aborted || (!reduce && !rejectedFile && !(error instanceof InterruptedTransfer))) throw error;
+    if (reduce) {
+      // A different movie may not reuse a temporary file or any acknowledged
+      // byte ranges from the original. The second session gets one try only.
+      transfer.names = mediaFileNames();
+      transfer.checkpoint = {};
+      transfer.failedNames = error.proposed;
+      onStage('배지 저장 실패 (E01-1) · 용량을 줄여 한 번 다시 연결해요');
+    } else if (rejectedFile) {
       transfer.names = mediaFileNames();
       onStage('받은 데이터가 달라서 키링이 저장을 중단했어요. 작은 단위로 한 번 다시 보내요');
     } else if (error.setup) {
@@ -198,8 +211,9 @@ async function updateArtwork(device, makeMedia, onStage, signal) {
     }
     await abortable(new Promise(resolve => setTimeout(resolve, 600)), signal);
     const retryStage = (stage, percent) => onStage('재전송 · ' + stage, percent);
-    const result = await transferOnce(device, mediaFor, retryStage, signal, transfer, rejectedFile || error.useSmallWrites);
-    return { ...result, retried: true };
+    const result = await transferOnce(device, reduce ? makeSmaller : mediaFor, retryStage,
+      signal, transfer, reduce || rejectedFile || error.useSmallWrites);
+    return { ...result, retried: true, reduced: reduce };
   }
 }
 
@@ -349,9 +363,9 @@ async function transferOnce(device, makeMedia, onStage, externalSignal, transfer
         onStage(percent === 100 ? '배지의 저장 확인을 기다리는 중' : '그림 전송 중', percent);
       };
       finalName = await sendFile({
-        nextSequence, onSetup,
+        nextSequence, onSetup, takePending:media.takePending,
         write: (b) => writeBytes(mediaWrite, b, signal),
-        inspectGallery: handle => gallery.inspect(handle),
+        inspectGallery: handle => gallery.inspect(handle, transfer.failedNames),
         writeData: (bytes) => {
           if (!writingData) onSetup('W01', '첫 데이터 보내는 중');
           writingData = true;
@@ -368,7 +382,7 @@ async function transferOnce(device, makeMedia, onStage, externalSignal, transfer
       }, file, report, transfer.names, transfer.checkpoint);
     } catch (error) {
       const linkInterrupted = error.name === 'NetworkError' || error.name === 'TimeoutError' || !device.gatt.connected;
-      if (externalSignal.aborted) throw error;
+      if (externalSignal.aborted || error instanceof FileWriteError) throw error;
       if (!linkInterrupted) {
         if (setup && !sentBytes && error.name === 'Error' && !(error instanceof FileChecksumError)) {
           throw new Error(error.message + ' (' + setup.code + ')', {cause:error});

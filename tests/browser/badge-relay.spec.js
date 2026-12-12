@@ -8,7 +8,7 @@ async function simulate(page,{failReceipt=false}={}){
   await page.route('**/functions/v1/keyring-kma-lesson',route=>{
     if(route.request().method()==='GET')return route.fulfill({json:archive});
     const {action,data}=route.request().postDataJSON();
-    if(action==='solo')expect(data.activity).toBe('relay');
+    if(action==='solo')expect(data.activity).toBe('lab24');
     if(action==='identify')state.me.identified=true;
     if(action==='lookup'){
       if(data.station!==row.id)return route.fulfill({status:422,json:{error:'PLACE',message:'관측소 이름을 다시 확인해 보세요.'}});

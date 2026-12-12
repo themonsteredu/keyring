@@ -2,9 +2,10 @@ export const originPage='https://www.weather.go.kr/w/weather/land/city-obs.do';
 export const sites=Object.freeze({'156':'광주','165':'목포','168':'여수','174':'순천','159':'부산','108':'서울','184':'제주'});
 export const siteOrder=['156','165','168','174','108','159','184'];
 export function koreanHour(v) {
-  const m=/^(\d{4})\.(\d{2})\.(\d{2})\.(\d{2}):00$/.exec(v??'');
+  const m=/^(\d{4})\.(\d{1,2})\.(\d{1,2})\.(\d{1,2}):00$/.exec(v??'');
   if(!m) return null;
-  const iso=m[1]+'-'+m[2]+'-'+m[3]+'T'+m[4]+':00:00+09:00';
+  const [month,day,hour]=m.slice(2).map(x=>x.padStart(2,'0'));
+  const iso=m[1]+'-'+month+'-'+day+'T'+hour+':00:00+09:00';
   const ms=Date.parse(iso);
   if(!Number.isFinite(ms) || new Date(ms+9*3600e3).toISOString().slice(0,13)!==iso.slice(0,13)) return null;
   return iso;

@@ -10,6 +10,7 @@ import { createRecorder } from './recorder.mjs';
 import { voiceLoadMessage } from './voice.mjs';
 import { createWeatherPanel } from './city-weather.mjs';
 import { artworkNames } from './artwork.mjs';
+import { fingerprint } from './check/avi.mjs';
 
 const el = (id) => document.getElementById(id);
 const oldMoods = Object.fromEntries(Object.entries(feelings).map(([key, value]) => [key, value.label]));
@@ -80,7 +81,18 @@ const platform = navigator.userAgentData?.platform || navigator.platform || navi
 el('usb-autoplay').hidden = !/Windows|^Win(32|64)/i.test(platform);
 const apple = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 
+// The hash stays in the URL fragment. The read-only verifier never needs
+// the original image or any classroom identifier.
+async function offerCheck(bytes){
+  const link=el('check-saved');
+  link.href='/badge/check/';
+  try{
+    link.href='/badge/check/#'+await fingerprint(bytes);
+  }catch{ /* A standalone file check is still possible. */ }
+  link.hidden=false;
+}
 function status(message, error=false) {
+  el('check-saved').hidden=true;
   el('status').textContent = message;
   el('status').dataset.error = String(error);
 }
@@ -318,9 +330,13 @@ el('send').addEventListener('click',async()=>{
     const device=await chooseBadge();
     el('cancel').hidden=false;
     keepScreenOn(controller.signal);
-    const prepare = (size, signal) => encodeExpression(design, {
-      ...size, jpegQuality: design.image ? 0.78 : 0.58
-    }, signal, () => status(voiceLoadMessage));
+    let sent;
+    const prepare = async (size, signal) => {
+      sent=await encodeExpression(design, {
+        ...size, jpegQuality: design.image ? 0.78 : 0.58
+      }, signal, () => status(voiceLoadMessage));
+      return sent;
+    };
     const { name, byteLength, elapsedMs, retried, removed, cleanupIncomplete, galleryUnavailable } =
       await uploadExpression(device, prepare, showStage, controller.signal);
     const summary = '전송 완료! 키링에서 ' + name + ' 확인 · ' + (retried ? '재연결 후 ' : '') + '파일 전송 ' +
@@ -329,6 +345,7 @@ el('send').addEventListener('click',async()=>{
     const help = cleanupIncomplete ? ' 이전 작품 정리를 마치지 못했어요. USB로 BAG 폴더에 저장해 주세요.' :
       galleryUnavailable ? ' 예전 작품이 남아 있으면 USB로 BAG 폴더에 한 번 저장해 주세요.' : '';
     status(summary + cleanup + help);
+    await offerCheck(sent);
   } catch(err) {
     let message=err.message;
     if (err.name==='NotFoundError') message=el('cancel').hidden?'배지를 선택하지 않았어요. E01을 켜고 다시 눌러 주세요.':'이 기기에서 E01의 그림 전송 기능을 찾지 못했어요.';
@@ -352,7 +369,7 @@ el('usb-save').addEventListener('click', async () => {
   enable();
   try {
     status('키링 USB 드라이브의 BAG 폴더를 선택해 주세요.');
-    const { name, removed, cleanupIncomplete, filePickerOnly } =
+    const { name, removed, cleanupIncomplete, filePickerOnly, bytes } =
       await saveExpressionToDrive(design, controller.signal, showStage);
     let result = name + ' 저장 완료. ';
     if (removed) result += '이전 작품 ' + removed + '개를 정리했어요. ';
@@ -360,6 +377,7 @@ el('usb-save').addEventListener('click', async () => {
     else if (filePickerOnly) result += '다음에도 같은 파일에 덮어써 주세요. 예전 파일 정리에는 BAG 폴더 선택이 필요해요.';
     else result += '키링 드라이브를 안전하게 꺼낸 뒤 재생해 보세요.';
     status(result);
+    await offerCheck(bytes);
   } catch (err) {
     if (err.name === 'AbortError') status('USB 저장을 취소했어요.');
     else if (err.name === 'NotAllowedError' || err.name === 'SecurityError') {

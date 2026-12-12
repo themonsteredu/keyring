@@ -158,3 +158,5 @@ body .layout .preview,body:has(#weather-tab[aria-pressed=true]) .layout .preview
   .from-relay .actions{margin-top:10px}
   .from-relay .actions button{padding:12px 6px;font-size:.9rem}
 }
+
+#check-saved:not([hidden]){display:inline-flex;align-items:center;min-height:40px;color:#234bb9;font-size:.96rem;font-weight:600;text-underline-offset:3px}

@@ -1,6 +1,6 @@
 import { brand } from './relay/visuals.mjs';
 import { chooseBadge, uploadExpression } from './bluetooth.mjs';
-import { drawSequenceFrame, encodeExpression, paint, phases, weatherMovie } from './media.mjs';
+import { drawSequenceFrame, encodeExpression, paint, phases, smallerWeatherMovie, weatherMovie } from './media.mjs';
 import { glowFrames, glowFps } from './glow.mjs';
 import { saveExpressionToDrive } from './usb.mjs';
 import { createBadgeEditor } from './blocks.mjs';
@@ -349,9 +349,14 @@ el('send').addEventListener('click',async()=>{
       }, signal, () => status(voiceLoadMessage));
       return sent;
     };
-    const { name, byteLength, elapsedMs, retried, removed, cleanupIncomplete, galleryUnavailable } =
-      await uploadExpression(device, prepare, showStage, controller.signal);
-    const summary = '전송 완료! 키링에서 ' + name + ' 확인 · ' + (retried ? '재연결 후 ' : '') + '파일 전송 ' +
+    const smaller = design.weather ? async (size, signal) => {
+      sent = await smallerWeatherMovie(design.weather, size, signal);
+      return sent;
+    } : undefined;
+    const { name, byteLength, elapsedMs, retried, reduced, removed, cleanupIncomplete, galleryUnavailable } =
+      await uploadExpression(device, prepare, showStage, controller.signal, smaller);
+    const summary = '전송 완료! 키링에서 ' + name + ' 확인 · ' +
+      (reduced ? '작은 날씨 영상으로 재전송 ' : retried ? '재연결 후 파일 전송 ' : '파일 전송 ') +
       (elapsedMs / 1000).toFixed(1) + '초 · ' + Math.round(byteLength / 1000) + ' KB';
     const cleanup = removed ? ' · 이전 작품 ' + removed + '개 정리' : '';
     const help = cleanupIncomplete ? ' 이전 작품 정리를 마치지 못했어요. USB로 BAG 폴더에 저장해 주세요.' :

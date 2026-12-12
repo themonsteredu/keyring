@@ -24,7 +24,12 @@ export function chooseBadge() {
 }
 
 function abortable(promise, signal, timeout = stageTimeout, timeoutMessage) {
-  if (signal.aborted) return Promise.reject(signal.reason);
+  // A GATT call can synchronously dispatch a disconnect and then return a
+  // rejected promise. Always observe the native operation, even when canceled.
+  if (signal.aborted) {
+    Promise.resolve(promise).catch(() => {});
+    return Promise.reject(signal.reason);
+  }
   let timer, cancel;
   const stopped = new Promise((_, reject) => {
     cancel = () => reject(signal.reason || new Error('연결이 끊겼어요.'));
@@ -157,13 +162,23 @@ async function authenticate(characteristic, deviceId, signal, setReceiver) {
   } finally { setReceiver(null); }
 }
 
-// Only a link failure after authorization and before any possible commit can restart.
+// A previous, slow connect() must not tear down a newer session.
+const connectionOwners = new WeakMap();
+
+class SetupDisconnected extends Error {
+  constructor(stage, cause) {
+    super(stage + ' 중 연결이 끊겼어요. 배지 화면을 켜고 다른 앱의 배지 연결을 종료해 주세요.', {cause});
+    this.stage = stage;
+  }
+}
+
 class InterruptedTransfer extends Error {
-  constructor(percent, cause, useSmallWrites, setup) {
-    const waiting = setup && !percent;
+  constructor(percent, cause, useSmallWrites, setup, sentBytes) {
+    const waiting = setup && !sentBytes;
+    const progress = percent ? percent + '%' : '1% 미만';
     super(waiting
       ? '배지에서 응답이 없어요. ' + setup.label + ' (' + setup.code + '). USB 케이블을 빼고 배지를 다시 켠 뒤 보내 주세요.'
-      : '블루투스 전송이 ' + percent + '%에서 끊겼어요. 배지를 가까이 두고 다시 보내 주세요.', { cause });
+      : '파일 전송 중 연결이 끊겼어요. (' + progress + ') 배지 화면을 켜고 다른 앱의 배지 연결을 종료해 주세요.', { cause });
     this.setup = waiting ? setup : null;
     this.useSmallWrites = useSmallWrites;
   }
@@ -178,6 +193,22 @@ export function uploadExpression(device, makeMedia, onStage, signal, makeSmaller
 async function updateArtwork(device, makeMedia, onStage, signal, makeSmaller) {
   const transfer = { names:mediaFileNames(), checkpoint:{} };
   let prepared, preparedSize;
+  let reopened = false;
+  // Share one extra connection attempt across the entire operation, including
+  // an E01-1 retry. This never replays a file or skips approval/authentication.
+  async function send(prepare, notify, conservative = false) {
+    try {
+      return await transferOnce(device, prepare, notify, signal, transfer, conservative);
+    } catch (error) {
+      if (signal.aborted || reopened || !(error instanceof SetupDisconnected)) throw error;
+      reopened = true;
+      notify(error.stage + ' 중 연결이 끊겼어요. 잠시 후 같은 배지에 다시 연결해요');
+      await abortable(new Promise(resolve => setTimeout(resolve, 2000)), signal);
+      const reconnect = (stage, percent) => notify('재연결 · ' + stage, percent);
+      const result = await transferOnce(device, prepare, reconnect, signal, transfer, conservative);
+      return {...result, retried:true};
+    }
+  }
   async function mediaFor(size, attemptSignal) {
     if (!prepared || size.width !== preparedSize.width || size.height !== preparedSize.height) {
       const bytes = await makeMedia(size, attemptSignal);
@@ -189,7 +220,7 @@ async function updateArtwork(device, makeMedia, onStage, signal, makeSmaller) {
     return prepared;
   }
   try {
-    return await transferOnce(device, mediaFor, onStage, signal, transfer);
+    return await send(mediaFor, onStage);
   } catch (error) {
     const rejectedFile = error instanceof FileChecksumError;
     const reduce = error instanceof FileWriteError && typeof makeSmaller === 'function';
@@ -209,11 +240,17 @@ async function updateArtwork(device, makeMedia, onStage, signal, makeSmaller) {
     } else {
       onStage('중간에 연결이 끊겼어요. 같은 키링에 다시 연결해서 필요한 부분을 보내요');
     }
-    await abortable(new Promise(resolve => setTimeout(resolve, 600)), signal);
+    await abortable(new Promise(resolve => setTimeout(resolve, reduce ? 1800 : 600)), signal);
     const retryStage = (stage, percent) => onStage('재전송 · ' + stage, percent);
-    const result = await transferOnce(device, reduce ? makeSmaller : mediaFor, retryStage,
-      signal, transfer, reduce || rejectedFile || error.useSmallWrites);
-    return { ...result, retried: true, reduced: reduce };
+    try {
+      const result = await send(reduce ? makeSmaller : mediaFor, retryStage,
+        reduce || rejectedFile || error.useSmallWrites);
+      return { ...result, retried: true, reduced: reduce };
+    } catch (retryError) {
+      if (!reduce || signal.aborted || retryError.message?.includes('E01-1')) throw retryError;
+      const detail = retryError.name === 'NotFoundError' ? '배지의 전송 기능을 찾지 못했어요.' : retryError.message;
+      throw new Error('저장 실패(E01-1) 후 재시도 · ' + detail, {cause:retryError});
+    }
   }
 }
 
@@ -221,10 +258,14 @@ async function transferOnce(device, makeMedia, onStage, externalSignal, transfer
   const stop = new AbortController();
   const signal = stop.signal;
   const cancel = () => stop.abort(externalSignal.reason || new Error('전송을 취소했어요.'));
-  let bindCode = '';
-  const lost = () => stop.abort(new Error(bindCode
-    ? `승인 전에 키링 연결이 끊겼어요. 키링에서 블루투스 연결 화면을 열고 다시 보내 주세요. (${bindCode})`
-    : '배지 연결이 끊겼어요. 가까이 두고 다시 보내 주세요.'));
+  let bindCode = '', setupStage = '블루투스 연결';
+  const lost = () => {
+    // A queued disconnect from the previous session can arrive after connect.
+    if (device.gatt?.connected) return;
+    if (bindCode) stop.abort(new Error('전송 승인 중 연결이 끊겼어요. 배지 화면을 켜고 다시 보내 주세요. (' + bindCode + ')'));
+    else if (setupStage) stop.abort(new SetupDisconnected(setupStage));
+    else stop.abort(new DOMException('배지 연결이 끊겼어요.', 'NetworkError'));
+  };
   const subscriptions = [];
   const normal = inbox(signal);
   const media = inbox(signal);
@@ -285,11 +326,16 @@ async function transferOnce(device, makeMedia, onStage, externalSignal, transfer
     }
   }
   try {
+    signal.throwIfAborted();
     onStage('배지 연결 중');
     if (!device.gatt) throw new Error('이 기기에서 블루투스 배지에 연결할 수 없어요.');
+    connectionOwners.set(device, signal);
     const connecting = device.gatt.connect();
-    connecting.then(() => { if (signal.aborted && device.gatt.connected) device.gatt.disconnect(); }, () => {});
+    connecting.then(() => {
+      if (signal.aborted && connectionOwners.get(device) === signal && device.gatt.connected) device.gatt.disconnect();
+    }, () => {});
     const server = await abortable(connecting, signal);
+    setupStage = '배지 기능 확인';
     let normalService;
     try { normalService = await abortable(server.getPrimaryService(uuid('00')), signal); }
     catch (err) {
@@ -313,15 +359,18 @@ async function transferOnce(device, makeMedia, onStage, externalSignal, transfer
       else parseMedia(bytes).forEach(media.put);
     });
     await bind(normalWrite);
+    setupStage = '화면 크기 확인';
     onStage('키링 화면 크기를 확인하는 중');
     normal.clear();
     await writeBytes(normalWrite, normalRequest(0xc6, [1], 1), signal);
     const info = await normal.take((p) => p.op === 0xc7 || (commandAck(p, 0xc6) && p.data[1] !== 0));
     if (info.op === 0xff) throw new Error(`키링에서 화면 정보를 읽지 못했어요. (SC6-${hex(info.data[1])})`);
     const size = pictureSize(info.data);
+    setupStage = '영상 준비';
     onStage('원형 화면에 맞추는 중');
     markProgress();
     const file = await abortable(makeMedia(size, signal), signal, activityTimeout, '키링용 영상을 준비하는 데 시간이 오래 걸려요. 인터넷을 확인하고 다시 보내 주세요.');
+    setupStage = '전송 모드 전환';
     onStage('키링의 그림 전송 모드를 여는 중');
     normal.clear();
     mediaModeRequested = true;
@@ -332,8 +381,10 @@ async function transferOnce(device, makeMedia, onStage, externalSignal, transfer
       await normal.take((p) => p.op === 0xdc || (commandAck(p, 0xdc) && p.data[1] === 0));
     }
     if (signal.aborted) throw signal.reason;
+    setupStage = '배지 인증';
     onStage('배지 인증 중');
     await authenticate(mediaWrite, device.id || 'E01', signal, (fn) => { receiveAuth = fn; });
+    setupStage = '';
     // File control, directory listing and transfer share one RCSP link. Avoid
     // reusing the same request ID for two consecutive storage commands.
     let seq = 0, setup = null;
@@ -395,7 +446,7 @@ async function transferOnce(device, makeMedia, onStage, externalSignal, transfer
       // Re-open the link once for a lost setup response too. Do not retry
       // explicit refusals, user cancellation, or ambiguous final saves.
       if (!setup) throw error;
-      throw new InterruptedTransfer(lastPercent, error, !sentBytes || payload.triedLargeWrite, setup);
+      throw new InterruptedTransfer(lastPercent, error, !sentBytes || payload.triedLargeWrite, setup, sentBytes);
     }
     const elapsedMs = performance.now() - started;
     onStage('키링 앨범에서 ' + finalName + ' 저장을 확인하는 중', 100);
@@ -409,6 +460,12 @@ async function transferOnce(device, makeMedia, onStage, externalSignal, transfer
     }
     succeeded = true;
     return { name: finalName, byteLength: file.byteLength, elapsedMs, ...cleanup };
+  } catch (error) {
+    if (externalSignal.aborted) throw externalSignal.reason;
+    if (setupStage && !bindCode && setupStage !== '영상 준비' && error.name === 'NetworkError' && !signal.aborted) {
+      throw new SetupDisconnected(setupStage, error);
+    }
+    throw error;
   } finally {
     clearTimeout(idleTimer);
     externalSignal.removeEventListener('abort', cancel);

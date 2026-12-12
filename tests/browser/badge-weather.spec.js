@@ -255,3 +255,36 @@ test('a transient BAG disconnect waits for the chosen folder, writes once and su
   expect(await page.evaluate(()=>[window.writes,window.pickers])).toEqual([1,2]);
   await expect(page.locator('#check-saved')).toBeVisible();
 });
+
+test('small weather link prepares a small movie first, reports lost setup without distance and leaves USB available',async({page})=>{
+  const errors=[];
+  page.on('pageerror',error=>errors.push(error.message));
+  await page.addInitScript(()=>{
+    window.linkAttempts=0;
+    const device=new EventTarget();
+    device.id='link-test';
+    device.gatt={
+      connected:false,
+      async connect(){window.linkAttempts++;this.connected=true;return this;},
+      async getPrimaryService(){this.disconnect(); throw new DOMException('disconnected','NetworkError');},
+      disconnect(){this.connected=false;device.dispatchEvent(new Event('gattserverdisconnected'));}
+    };
+    Object.defineProperty(navigator,'bluetooth',{configurable:true,value:{requestDevice:async()=>device}});
+  });
+  await page.route(forecast,r=>r.fulfill({json:current()}));
+  await page.goto('/badge/studio/?tab=weather&ble=small');
+  await expect(page.locator('#status')).toContainText('작은 날씨 영상으로 바로');
+  await page.click('#send');
+  await expect(page.locator('#status')).toContainText('잠시 후 같은 배지');
+  await expect(page.locator('#status')).toContainText('다른 앱');
+  await expect(page.locator('#status')).toContainText('배지 기능 확인 중');
+  await expect(page.locator('#status')).not.toContainText('가까이');
+  expect(await page.evaluate(()=>window.linkAttempts)).toBe(2);
+  await expect(page.locator('#send')).toBeEnabled();
+  await expect(page.locator('#weather-download')).toBeEnabled();
+  const next=page.waitForEvent('download');
+  await page.click('#weather-download');
+  const video=await fs.readFile(await (await next).path());
+  expect(video.readUInt32LE(48)).toBe(32);
+  expect(errors).toEqual([]);
+});

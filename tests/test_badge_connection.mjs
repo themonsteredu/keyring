@@ -668,3 +668,97 @@ test('cancel after E01-1 prevents retrying and preserves the old media',async()=
   assert.equal(sessions.length,1);
   assert.equal(sessions[0].committed,false);
 });
+
+test('a link dropped while starting badge authentication gets one fresh connection and approval', async t=>{
+  t.mock.timers.enable({apis:['setTimeout']});
+  const file = new Uint8Array(13000).fill(14);
+  const {device,sessions} = transferringBadge(file);
+  let prepared = 0;
+  const stages = [];
+  const run = uploadExpression(device,()=>{prepared++;return file;},stage=>{
+    stages.push(stage);
+    if (stage==='배지 인증 중') device.gatt.disconnect();
+  },new AbortController().signal);
+  for (const ms of [2000,50]) {await new Promise(setImmediate);t.mock.timers.tick(ms);}
+  assert.ok((await run).retried);
+  assert.equal(prepared,1);
+  assert.equal(sessions.length,2);
+  assert.equal(sessions[0].temporary,undefined);
+  assert.deepEqual(sessions[1].bytes,file);
+  assert.ok(stages.some(s=>s.includes('배지 인증 중 연결이 끊겼어요')));
+  assert.ok(!stages.some(s=>s.includes('가까이')));
+});
+
+for (const failAgain of [false,true]) {
+  test('E01-1 followed by a lost reconnection '+(failAgain?'keeps both error stages':'can finish the one smaller file'),async t=>{
+    t.mock.timers.enable({apis:['setTimeout']});
+    const original=new Uint8Array(13000), smaller=new Uint8Array(6400).fill(7);
+    const files=new Map(),{device,sessions}=transferringBadge(original,undefined,{files,smaller,failAt:490});
+    const run=uploadExpression(device,()=>original,stage=>{
+      if(stage.endsWith('배지 인증 중') && (sessions.length===2 || (failAgain && sessions.length===3))) device.gatt.disconnect();
+    },new AbortController().signal,()=>smaller);
+    const complete=failAgain ? assert.rejects(run,e=>/E01-1.*배지 인증 중 연결이 끊겼어요/.test(e.message) && !e.message.includes('가까이')) : run;
+    for (const ms of [50,1800,2000,50]) {await new Promise(setImmediate);t.mock.timers.tick(ms);}
+    const result=await complete;
+    assert.equal(sessions.length,3);
+    assert.equal(sessions[0].offset,490);
+    assert.equal(sessions[1].temporary,undefined);
+    if (failAgain) {
+      assert.equal(sessions[2].temporary,undefined);
+      assert.equal(files.size,0);
+    } else {
+      assert.ok(result.reduced && result.retried);
+      assert.deepEqual([...files],[[result.name,smaller]]);
+    }
+  });
+}
+
+test('canceling a pause after a service disconnect does not reconnect or start binding',async()=>{
+  const stop=new AbortController();
+  const {device,sessions}=transferringBadge(new Uint8Array(6000));
+  let attempts=0;
+  device.gatt.getPrimaryService=async()=>{attempts++;throw new DOMException('link down','NetworkError');};
+  await assert.rejects(uploadExpression(device,()=>assert.fail('unexpected encode'),stage=>{
+    if(stage.includes('잠시 후')) stop.abort();
+  },stop.signal),{name:'AbortError'});
+  assert.equal(attempts,1);
+  assert.equal(sessions.length,0);
+});
+
+test('an old disconnect event cannot abort a newly connected badge',async()=>{
+  const file=new Uint8Array(6600), {device,sessions}=transferringBadge(file);
+  const outcome=await uploadExpression(device,()=>file,stage=>{
+    if (stage==='배지 인증 중') device.dispatchEvent(new Event('gattserverdisconnected'));
+  },new AbortController().signal);
+  assert.equal(outcome.byteLength,file.length);
+  assert.equal(sessions.length,1);
+});
+
+test('a canceled connect resolving late does not disconnect the new session',async()=>{
+  const file=new Uint8Array(6600), {device,sessions}=transferringBadge(file);
+  const stop=new AbortController(), first=Promise.withResolvers();
+  const connect=device.gatt.connect;
+  device.gatt.connect=()=>first.promise;
+  const canceled=uploadExpression(device,()=>file,()=>{},stop.signal);
+  stop.abort();
+  await assert.rejects(canceled,{name:'AbortError'});
+  device.gatt.connect=connect;
+  const outcome=await uploadExpression(device,()=>file,stage=>{
+    if (stage==='배지 인증 중') first.resolve(device.gatt);
+  },new AbortController().signal);
+  assert.equal(outcome.byteLength,file.length);
+  assert.equal(sessions.length,1);
+});
+
+test('a second data loss is not blamed on distance and does not trigger another upload',async t=>{
+  t.mock.timers.enable({apis:['setTimeout']});
+  const file=new Uint8Array(86000), {device,sessions}=transferringBadge(file,(kind,s,n,peer)=>{
+    if (kind==='data' && s.offset===980) peer.gatt.disconnect();
+  });
+  const result=assert.rejects(uploadExpression(device,()=>file,()=>{},new AbortController().signal),
+    e=>/파일 전송 중 연결이 끊겼어요.*1%/.test(e.message) && !e.message.includes('가까이'));
+  for(const ms of [50,600,50]){await new Promise(setImmediate);t.mock.timers.tick(ms);}
+  await result;
+  assert.equal(sessions.length,2);
+  assert.ok(!sessions.some(s=>s.committed));
+});

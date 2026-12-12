@@ -16,6 +16,9 @@ const el = (id) => document.getElementById(id);
 const oldMoods = Object.fromEntries(Object.entries(feelings).map(([key, value]) => [key, value.label]));
 const newMoods = { loop:'두 표정 이어 보기', square:'하늘색 네모눈', sharp:'분홍 사선눈' };
 const q = new URLSearchParams(location.search);
+const smallWeatherLink = q.get('ble') === 'small';
+// Only remember a reduced transfer for the same badge in this open tab.
+const smallWeatherBadges = new Set();
 document.querySelector('.wordmark').replaceWith(brand());
 const compact=q.get('via')==='relay';
 if(compact)document.body.classList.add('from-relay');
@@ -172,10 +175,15 @@ function controlsChanged() {
   origin=performance.now(); lastPhase=-1;
   el('progress').hidden=true;
   if (mode === 'weather' && weather.value) {
-    if (capable) weatherMovie(weather.value, true);
+    if (capable) {
+      if (smallWeatherLink) smallerWeatherMovie(weather.value);
+      else weatherMovie(weather.value, true);
+    }
     weatherMovie(weather.value);
   }
-  const connectHint = mode === 'weather' && capable ? '블루투스로 보낼 때는 USB 케이블을 빼고 배지를 켜 주세요.' : compact ? (canSaveToDrive?'USB 저장은 키링의 BAG 폴더를 선택해요.':'') : canSaveToDrive
+  const connectHint = mode === 'weather' && capable ? (smallWeatherLink
+    ? '작은 날씨 영상으로 바로 보내요. USB를 빼고 배지를 켜 주세요.'
+    : '블루투스로 보낼 때는 USB 케이블을 빼고 배지를 켜 주세요.') : compact ? (canSaveToDrive?'USB 저장은 키링의 BAG 폴더를 선택해요.':'') : canSaveToDrive
     ? 'USB로 연결했다면 ‘USB 드라이브에 저장’을 누르고 키링의 BAG 폴더를 선택해 주세요.'
     : '키링에서 블루투스 연결 화면을 열고 보내 주세요.';
   if (mode === 'weather' && !weather.value) status('날씨를 받아 오면 키링에 보낼 수 있어요.');
@@ -337,26 +345,34 @@ el('send').addEventListener('click',async()=>{
   if (mode === 'code') { stopCode(); recorder?.stopListening(); }
   const controller=new AbortController();operation=controller;
   el('controls').disabled=true;el('cancel').hidden=true;enable();
+  let device;
   try {
     showStage('목록에서 내 E01을 선택해 주세요');
-    const device=await chooseBadge();
+    device=await chooseBadge();
     el('cancel').hidden=false;
     keepScreenOn(controller.signal);
     let sent;
+    const smallFirst = design.weather && (smallWeatherLink || smallWeatherBadges.has(device.id));
+    if (smallFirst) {
+      showStage('작은 날씨 영상 준비 중');
+      await smallerWeatherMovie(design.weather, undefined, controller.signal);
+    }
     const prepare = async (size, signal) => {
-      sent=design.weather ? await weatherMovie(design.weather,true,size) : await encodeExpression(design, {
+      sent=smallFirst ? await smallerWeatherMovie(design.weather, size, signal) :
+        design.weather ? await weatherMovie(design.weather,true,size) : await encodeExpression(design, {
         ...size, jpegQuality: design.image ? 0.78 : 0.58
       }, signal, () => status(voiceLoadMessage));
       return sent;
     };
-    const smaller = design.weather ? async (size, signal) => {
+    const smaller = design.weather && !smallFirst ? async (size, signal) => {
+      if (device.id) smallWeatherBadges.add(device.id);
       sent = await smallerWeatherMovie(design.weather, size, signal);
       return sent;
     } : undefined;
     const { name, byteLength, elapsedMs, retried, reduced, removed, cleanupIncomplete, galleryUnavailable } =
       await uploadExpression(device, prepare, showStage, controller.signal, smaller);
     const summary = '전송 완료! 키링에서 ' + name + ' 확인 · ' +
-      (reduced ? '작은 날씨 영상으로 재전송 ' : retried ? '재연결 후 파일 전송 ' : '파일 전송 ') +
+      (reduced ? '작은 날씨 영상으로 재전송 ' : smallFirst ? '작은 날씨 영상 전송 ' : retried ? '재연결 후 파일 전송 ' : '파일 전송 ') +
       (elapsedMs / 1000).toFixed(1) + '초 · ' + Math.round(byteLength / 1000) + ' KB';
     const cleanup = removed ? ' · 이전 작품 ' + removed + '개 정리' : '';
     const help = cleanupIncomplete ? ' 이전 작품 정리를 마치지 못했어요. USB로 BAG 폴더에 저장해 주세요.' :
@@ -365,6 +381,7 @@ el('send').addEventListener('click',async()=>{
     await offerCheck(sent);
   } catch(err) {
     let message=err.message;
+    if (design.weather && device?.id && message?.includes('E01-1')) smallWeatherBadges.add(device.id);
     if (err.name==='NotFoundError') message=el('cancel').hidden?'배지를 선택하지 않았어요. E01을 켜고 다시 눌러 주세요.':'이 기기에서 E01의 그림 전송 기능을 찾지 못했어요.';
     else if (err.name==='NetworkError'||err.name==='NotSupportedError') message='배지 연결을 확인해 주세요. 배지를 깨우고 다른 앱의 연결을 끈 뒤 다시 보내 주세요.';
     status(message||'전송을 마치지 못했어요. 다시 보내 주세요.',true);

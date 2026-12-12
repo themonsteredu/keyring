@@ -102,8 +102,9 @@ export async function saveExpressionToDrive(design, signal, onStage) {
   onStage('선택한 위치에 저장하는 중');
   if (bag) {
     const replace = () => replaceInBag(bag, bytes, signal, onStage);
-    return navigator.locks ? navigator.locks.request('e01-usb-write', {signal}, replace) : replace();
+    const result = await (navigator.locks ? navigator.locks.request('e01-usb-write', {signal}, replace) : replace());
+    return { ...result, bytes };
   }
   await writeVideo(file, bytes, signal);
-  return { name:file.name, filePickerOnly:true };
+  return { name:file.name, filePickerOnly:true, bytes };
 }

@@ -1,0 +1,33 @@
+.check{padding-bottom:6vh}
+.check .welcome{grid-template-columns:minmax(0,.96fr) minmax(0,1.04fr);width:min(1000px,calc(100% - 44px))}
+.screen{background:linear-gradient(145deg,#192e58,#264faf);color:#e4edff;border-radius:23px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:24px;min-height:460px}
+#empty,#preview{aspect-ratio:1;width:min(74%,294px);border:6px solid #ffffffad;border-radius:50%;box-shadow:0 7px 0 #14295670,0 14px 40px #0618374d;background:#101f42}
+#empty{display:grid;align-content:center;justify-items:center;gap:6px;font-size:.94rem}
+.stamp{font:600 2.8rem var(--display);color:white}
+#player{width:86%;display:flex;align-items:center;gap:12px}
+#player input{flex:1;width:100%;accent-color:white;height:34px}
+#play{background:white;border-radius:12px;color:#25419a;min-width:70px;font-weight:600;padding:10px}
+#clock{font-size:.94rem;font-variant-numeric:tabular-nums}
+.check .welcome-right{padding:clamp(24px,4vw,50px);gap:14px}
+.check .action{cursor:pointer;position:relative;overflow:hidden}
+.check .action:focus-within{outline:3px solid #749bfe;outline-offset:4px}
+.check h1{font-size:clamp(1.6rem,3.05vw,2.4rem)}
+#hint,#info,#next,.privacy{color:var(--muted)}
+#hint{font-size:1.08rem;margin-bottom:4px}
+.privacy,#sample{font-size:.92rem;text-align:center}
+#result{background:#f0f4ff;border-radius:15px;padding:16px;display:grid;gap:6px}
+#name{font-size:.94rem;overflow-wrap:anywhere;color:var(--muted)}
+#status{font:600 1.12rem/1.47 var(--display);color:#2846ac}
+#status[data-state=warning]{color:#9c391c}
+#status[data-state=ok]{color:#0c7058}
+#info,#next{font-size:.96rem;line-height:1.56}
+#info:empty,#next:empty{display:none}
+@media(max-width:720px){
+ .check{padding-bottom:18px}.check .welcome{grid-template-columns:1fr;width:min(440px,calc(100% - 24px))}
+ .screen{min-height:182px;gap:10px;border-radius:18px;padding:15px 0}
+ #empty,#preview{width:min(180px,23svh);border-width:4px}
+ #empty{font-size:.82rem}.stamp{font-size:2rem}
+ .check .welcome-right{gap:10px;padding:20px 12px 4px}
+ #player{gap:8px;width:94%}#play{padding:8px;font-size:.9rem}
+ #hint{font-size:1rem}.privacy{font-size:.85rem}
+}

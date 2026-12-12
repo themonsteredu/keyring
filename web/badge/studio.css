@@ -1,4 +1,4 @@
-:root{color-scheme:light;--ink:#213834;--muted:#4c665d;--line:#cbd6ce;--green:#215943;font-family:"S-Core Dream","Pretendard",-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;color:var(--ink);background:#f7f7f2;font-synthesis:none;word-break:keep-all}
+:root{color-scheme:light;--ink:#192640;--muted:#516080;--line:#dbe2f1;--green:#385ad4;font-family:"S-Core Dream","Pretendard",-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;color:var(--ink);background:#f5f7fc;font-synthesis:none;word-break:keep-all}
 *{box-sizing:border-box}
 body{margin:0}
 header,main{width:min(100% - 40px,940px);margin:auto}
@@ -23,12 +23,12 @@ button,select,input{font:inherit}
 button,select,.file{cursor:pointer;touch-action:manipulation}
 button:focus-visible,select:focus-visible,input:focus-visible,a:focus-visible,.file:focus-within{outline:3px solid #2967b2;outline-offset:3px}
 button:disabled,fieldset:disabled{cursor:default;opacity:.56}
-.tabs{display:flex;padding:4px;gap:4px;background:#eef2ed;border-radius:12px;margin-bottom:18px}
+.tabs{display:flex;padding:4px;gap:4px;background:#f1f4fa;border-radius:12px;margin-bottom:18px}
 .tabs button{flex:1;border:0;border-radius:9px;padding:10px 5px;min-height:44px;background:transparent;font-weight:650;color:var(--muted)}
 .tabs button[aria-pressed=true]{background:#fff;color:var(--ink);box-shadow:0 1px 4px #21383423}
 #moods{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
 #moods button{min-height:56px;display:grid;justify-items:center;place-content:center;gap:3px;background:#fff;color:var(--ink);font-size:.91rem;border:1.5px solid var(--line);border-radius:10px;font-weight:650}
-#moods button[aria-pressed=true]{background:#e0efe5;border-color:var(--green)}
+#moods button[aria-pressed=true]{background:#e9efff;border-color:var(--green)}
 #moods canvas{width:48px;height:24px;border-radius:4px}
 .eyes,#crop label{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:15px;color:var(--muted);font-size:.95rem}
 select,.file{padding:10px 12px;border:1px solid var(--line);border-radius:9px;background:#fff;color:var(--ink)}
@@ -40,7 +40,7 @@ select,.file{padding:10px 12px;border:1px solid var(--line);border-radius:9px;ba
 .actions{display:flex;gap:8px;margin-top:22px}
 .actions button{border:0;border-radius:12px;padding:14px;font-size:1rem;font-weight:700}
 .send{background:var(--green);color:white;flex:1}
-.usb{flex:1;color:var(--green);background:#e6f0e9}
+.usb{flex:1;color:var(--green);background:#edf1ff}
 .actions:has(#cancel:not([hidden])) .usb{display:none}
 @media(max-width:420px){.actions button{padding:12px 7px}}
 .cancel{color:var(--ink);background:#edf2ec}
@@ -75,7 +75,7 @@ header nav a{font-size:.88rem;color:var(--muted);font-weight:550}
 #mic-panel summary{width:fit-content;cursor:pointer;padding:5px 0;font-weight:650}
 .mic-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:8px}
 .mic-actions button{min-height:40px;padding:7px 13px;background:#fff;border:1px solid var(--line);border-radius:8px;color:var(--ink)}
-.mic-actions #mic-add{font-weight:700;color:var(--green);background:#e6f0e9}
+.mic-actions #mic-add{font-weight:700;color:var(--green);background:#edf1ff}
 .mic-actions #mic-stop{border-color:#ae5d56;color:#933f34}
 #mic-time{font-variant-numeric:tabular-nums;color:#933f34}
 #mic-review{margin-top:12px}
@@ -104,7 +104,7 @@ header nav a{font-size:.88rem;color:var(--muted);font-weight:550}
 #weather-panel>label{display:block;margin-bottom:7px;font-weight:700}
 .weather-row{display:flex;align-items:stretch;gap:8px}
 .weather-row select,.weather-row input{flex:1;min-width:0;width:100%;font:inherit;color:var(--ink);padding:10px 12px;border:1px solid var(--line);border-radius:9px;background:white}
-#weather-panel button{min-height:44px;padding:8px 12px;border:1px solid var(--line);border-radius:9px;color:var(--green);background:#f6f9f6;font-weight:650}
+#weather-panel button{min-height:44px;padding:8px 12px;border:1px solid var(--line);border-radius:9px;color:var(--green);background:#f5f7ff;font-weight:650}
 #weather-panel button:disabled{opacity:.55}
 #weather-report,#city-search-status,.weather-help,.weather-credit{color:var(--muted);font-size:.93rem;line-height:1.5}
 #weather-report{margin:8px 0 16px}
@@ -119,3 +119,42 @@ header nav a{font-size:.88rem;color:var(--muted);font-weight:550}
 .weather-credit{font-size:.8rem;margin:12px 0 0}
 .weather-credit a{color:inherit}
 @media(max-width:450px){.tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.tabs button{min-width:0}}
+
+/* Carry the observation and the same visual identity into the editor. */
+.course-header .word,.course-header .brand-tile{display:inline-flex;align-items:center;justify-content:center}
+.course-header .word{gap:9px;letter-spacing:-.055em;font:600 1.22rem "Lesson Dream","Malgun Gothic",sans-serif}
+.course-header .brand-tile{width:36px;height:38px;background:#385ad4;color:white;border-radius:12px;transform:rotate(-7deg)}
+body .course-nav{font-size:.93rem;color:var(--muted)}
+body .course-nav [aria-current]{color:var(--green)}
+body .course-nav a{font-weight:600;color:inherit}
+body .course-nav > * + *{border-color:var(--line)}
+body h1,.tabs button,.actions button{font-family:"Lesson Dream","Malgun Gothic",sans-serif;font-weight:600}
+body h1{font-size:clamp(1.65rem,3vw,2.3rem);margin-bottom:21px}
+body main{padding-top:25px}
+.layout .preview,.layout .editor{border-radius:23px;border:1px solid var(--line);box-shadow:0 14px 40px #30446906}
+body .layout .preview,body:has(#weather-tab[aria-pressed=true]) .layout .preview{background:linear-gradient(152deg,#cedfff,#e8efff 58%,#fff1e4);border-color:#e0e7f4}
+.tabs button[aria-pressed=true]{color:var(--green)}
+#weather-panel #weather-download{margin-top:12px}
+.from-relay .course-nav>:not(#activity-back),.from-relay .preview-label{display:none}
+.from-relay .preview{justify-content:center}
+.from-relay #activity-back::before{content:'← ';color:var(--green)}
+.from-relay .status:empty{display:none}
+.from-relay #platform{font-size:.86rem;margin:11px 0}
+@media(max-width:680px){
+  .course-header .word{font-size:.98rem;gap:6px}
+  .course-header .brand-tile{width:29px;height:31px;border-radius:10px}
+  .course-header .brand-tile svg{width:19px}
+  body .course-nav{font-size:.82rem}
+  .from-relay main{padding-top:12px}
+  .from-relay h1{font-size:1.4rem;margin-bottom:14px}
+  .from-relay .editor{padding:14px}
+  .from-relay .preview{padding:13px 10px}
+  .from-relay .preview p{font-size:.98rem}
+  .from-relay .bezel{width:min(36%,135px)}
+  .from-relay .tabs{margin-bottom:14px}
+  .from-relay #weather-report{font-size:.86rem;margin-bottom:10px}
+  .from-relay #weather-panel label[for=weather-city]{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+  .from-relay #weather-panel .weather-credit{font-size:.78rem}
+  .from-relay .actions{margin-top:10px}
+  .from-relay .actions button{padding:12px 6px;font-size:.9rem}
+}

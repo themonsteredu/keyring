@@ -1,14 +1,18 @@
 import {request,saved,save} from './api.mjs';
 import {reportValid,sites,isHour} from './record.mjs';
 import {by,btn,el,labels} from './ui.mjs';
-import {teacher,student,progress} from './scenes.mjs';
-import {inquirySteps} from './inquiry-data.mjs';
-import {inquiryStudent,inquiryTeacher} from './inquiry-views.mjs';
-import {teacherPanel,studentQuestions} from './inquiry-feedback.mjs';
+let teacher,student,progress,inquirySteps,inquiryStudent,inquiryTeacher,teacherPanel,studentQuestions;
+async function loadPreviousActivities(){
+  const [scenes,steps,views,feedback]=await Promise.all([import('./scenes.mjs'),import('./inquiry-data.mjs'),import('./inquiry-views.mjs'),import('./inquiry-feedback.mjs')]);
+  ({teacher,student,progress}=scenes);
+  ({inquirySteps}=steps);
+  ({inquiryStudent,inquiryTeacher}=views);
+  ({teacherPanel,studentQuestions}=feedback);
+}
 const q=new URLSearchParams(location.search),solo=location.pathname.includes('/solo'),teaching=!solo&&q.get('role')==='teacher';
 const initialCode=(q.get('code')??'').trim().toUpperCase();let station=q.get('station')??'156';if(!Object.hasOwn(sites,station))station='156';
 const desiredAt=isHour(q.get('at'))?q.get('at'):null;
-const kind=solo?'solo':teaching?'teacher':'student';const key=(kind==='student'?'kma.lesson.1.':'kma.lesson.2.')+kind+'.'+(kind==='student'?initialCode:station);
+const kind=solo?'solo':teaching?'teacher':'student';const key=(kind==='student'?'kma.lesson.1.':'kma.lesson.3.')+kind+'.'+(kind==='student'?initialCode:station);
 let auth=saved(key,null)??{token:crypto.randomUUID(),code:initialCode},choice=saved(key+'.choice',{}),s,scene=0,busy=false,timer,stay=false,connecting=false;
 if(kind!=='student'&&desiredAt&&auth.at&&auth.at!==desiredAt){auth={token:crypto.randomUUID(),code:''};choice={};save(key,auth);save(key+'.choice',choice);}
 const stepNames=()=>s?.inquiry?inquirySteps:labels;
@@ -97,9 +101,21 @@ async function connect(){
  if(connecting)return;
  if(!solo&&!teaching&&!/^[0-9A-F]{7}$/.test(initialCode)){stateView('수업코드를 확인해 주세요','첫 화면에서 전자칠판의 7자리를 입력하세요.');return;}
  connecting=true;by('retry').hidden=true;save(key,auth);
+ by('connection-title').textContent='날씨 기록을 불러오고 있어요';
+ by('connection-note').textContent='';
  try{
    const action=auth.code&&kind!=='student'?'state':solo?'solo':teaching?'create':'join';
-   const result=await call(action,{station,at:desiredAt,activity:'inquiry'});auth.code=result.code;auth.at=result.report.observedAt;save(key,auth);accept(result,action);schedule();
+   const result=await call(action,{station,at:desiredAt,activity:'relay'});
+   if(!reportValid(result.report)||!result.report.rows.some(r=>r.id===result.station))throw Error('기상청 원본 관측 기록을 확인하지 못했어요.');
+   auth.code=result.code;auth.at=result.report.observedAt;save(key,auth);
+   if(result.report?.activity==='relay'){
+     const {mount}=await import('../relay/lesson.mjs');
+     mount(result,{call,key});
+     return;
+   }
+   await loadPreviousActivities();
+   document.body.classList.remove('connecting');
+   accept(result,action);schedule();
  }catch(e){
    if((solo||teaching)&&['CLOSED','NO_ROOM','AUTH'].includes(e.kind)){auth={token:crypto.randomUUID(),code:''};save(key,auth);choice={};save(key+'.choice',{});}
    stateView('수업에 연결할 수 없어요',e.message,true);

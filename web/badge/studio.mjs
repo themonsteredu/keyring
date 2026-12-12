@@ -1,3 +1,4 @@
+import { brand } from './relay/visuals.mjs';
 import { chooseBadge, uploadExpression } from './bluetooth.mjs';
 import { drawSequenceFrame, encodeExpression, paint, phases } from './media.mjs';
 import { glowFrames, glowFps } from './glow.mjs';
@@ -14,6 +15,9 @@ const el = (id) => document.getElementById(id);
 const oldMoods = Object.fromEntries(Object.entries(feelings).map(([key, value]) => [key, value.label]));
 const newMoods = { loop:'두 표정 이어 보기', square:'하늘색 네모눈', sharp:'분홍 사선눈' };
 const q = new URLSearchParams(location.search);
+document.querySelector('.wordmark').replaceWith(brand());
+const compact=q.get('via')==='relay';
+if(compact)document.body.classList.add('from-relay');
 const classCode = q.get('class');
 const kmaId=q.get('kma'),soloCode=q.get('solo');
 let classReceipt;
@@ -23,6 +27,10 @@ if(kmaId) {
   el('activity-back').textContent=classCode?'우리 모둠 활동으로':'내 관측 기록으로';
   if(/^[A-F0-9]{7}$/.test(code)) {
     try {const v=JSON.parse(sessionStorage.getItem('kma.receipt.'+code));if(v?.provider==='KMA-ASOS'&&v.record?.id===kmaId&&v.record.observedAt===q.get('at'))classReceipt=v;} catch {}
+  }
+  if(classReceipt?.teacherPreview){
+    el('activity-back').href='/badge/classroom/?'+new URLSearchParams({role:'teacher',station:kmaId,at:q.get('at')});
+    el('activity-back').textContent='교사 화면으로';
   }
 } else if (/^[A-F0-9]{7}$/.test(classCode || '')) {
   el('activity-back').href = '/badge/classroom/?'+new URLSearchParams({code:classCode});
@@ -128,7 +136,7 @@ function previewTitle() {
   if (mode === 'weather') {
     const current = weather.value;
     el('caption').textContent = current
-      ? [current.city, current.label, current.temperature, '습도 '+current.humidity+'%'].join(' · ')
+      ? [current.source==='kma'&&compact?'':current.city, current.label, current.temperature, '습도 '+current.humidity+'%'].filter(Boolean).join(' · ')
       : '도시 날씨';
     return;
   }
@@ -137,7 +145,7 @@ function previewTitle() {
 function controlsChanged() {
   origin=performance.now(); lastPhase=-1;
   el('progress').hidden=true;
-  const connectHint = canSaveToDrive
+  const connectHint = compact ? (canSaveToDrive?'USB 저장은 키링의 BAG 폴더를 선택해요.':'') : canSaveToDrive
     ? 'USB로 연결했다면 ‘USB 드라이브에 저장’을 누르고 키링의 BAG 폴더를 선택해 주세요.'
     : '키링에서 블루투스 연결 화면을 열고 보내 주세요.';
   if (mode === 'weather' && !weather.value) status('날씨를 받아 오면 키링에 보낼 수 있어요.');
@@ -233,7 +241,8 @@ if (!capable) {
   if (apple) {
     const link=document.createElement('a');link.href='https://apps.apple.com/kr/app/bluefy-web-ble-browser/id1492822055';link.textContent='Bluefy';
     message.append('아이폰·아이패드는 ',link,'에서 이 수업 주소를 열면 배지를 연결할 수 있어요.');
-  } else message.textContent=window.isSecureContext?'블루투스 전송은 블루투스가 있는 기기의 Chrome 또는 Edge에서 열어 주세요.':'배지에 연결하려면 HTTPS 수업 주소를 열어 주세요.';
+  } else if(compact&&window.isSecureContext)message.textContent='블루투스 전송은 Chrome 또는 Edge에서 열어 주세요.';
+  else message.textContent=window.isSecureContext?'블루투스 전송은 블루투스가 있는 기기의 Chrome 또는 Edge에서 열어 주세요.':'배지에 연결하려면 HTTPS 수업 주소를 열어 주세요.';
 }
 
 function keepScreenOn(signal) {

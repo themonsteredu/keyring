@@ -4,12 +4,28 @@ const fs=require('node:fs/promises');
 test('entrance shows real archival provenance when the official feed cannot be reached, teacher, student and solo entries work',async({page})=>{
  await page.route('**/functions/v1/keyring-kma-lesson',route=>route.abort());
  await page.goto('/badge/');await expect(page.locator('.tag')).toHaveText('보관된 실제 관측표');
- await expect(page.locator('body')).not.toContainText('키링');
+ await expect(page.locator('main')).not.toContainText('키링');
  await expect(page.locator('#main-question')).toContainText('날씨를 전하는 사람들');
  await expect(page.locator('#teacher-go')).toHaveAttribute('href',/role=teacher&station=156&at=/);
  await page.locator('#station').selectOption('165');await expect(page.locator('#solo-go')).toHaveAttribute('href',/station=165&at=/);
  await expect(page.locator('#record-preview')).toContainText('목포 관측소');
  await page.locator('#join-code').fill('abcdf01');await expect(page.locator('#join-code')).toHaveValue('ABCDF01');
+});
+test('the newsroom header links directly to the standalone studio without a class code or observation feed',async({page})=>{
+ await page.route('**/functions/v1/keyring-kma-lesson',route=>route.abort());
+ for(const [width,height] of [[320,568],[1280,720]]){
+   await page.setViewportSize({width,height});
+   await page.goto('/badge/');
+   const shortcut=page.getByRole('link',{name:'키링 스튜디오 바로가기'});
+   await expect(shortcut).toBeInViewport({ratio:1});
+   await expect(shortcut).toHaveAttribute('href','/badge/studio/');
+   await expect(page.locator('#join-code')).toHaveValue('');
+   await shortcut.click();
+   await expect(page).toHaveURL(/\/badge\/studio\/$/);
+   await expect(page.locator('#badge-workspace .blocklySvg')).toBeVisible();
+   await page.click('#preset-tab');
+   await expect(page.locator('#preset-tab')).toHaveAttribute('aria-pressed','true');
+ }
 });
 test('career exploration and two school news reports precede editable expressions for two teams and solo',async({browser})=>{
  test.skip(process.env.KEYRING_LIVE_CLASS!=='1','Opt in to create a temporary real class');

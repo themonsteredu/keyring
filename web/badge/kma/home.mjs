@@ -10,6 +10,8 @@ document.querySelector('.pin-select').prepend(icon('pin',18));
 document.querySelector('.pin-select').append(icon('down',16));
 
 by('teacher-go').prepend(icon('board',18));
+by('studio-go').prepend(icon('mark',20));
+by('studio-go').append(icon('arrow',17));
 by('join-go').append(icon('arrow'));
 let data;
 function show(b) {

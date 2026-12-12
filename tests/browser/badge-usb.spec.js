@@ -109,15 +109,67 @@ test('USB replaces the last work, migrates old studio videos and preserves unrel
   });
   await page.getByRole('button', {name:'분홍 사선눈'}).click();
   await page.locator('#usb-save').click();
-  await expect(page.locator('#status')).toContainText('이전 작품 1개');
+  await expect(page.locator('#status')).toContainText('이전 작품 2개 삭제 확인');
   const files = await page.evaluate(async () => {
     const bag = await window.showDirectoryPicker(), names = [];
     for await (const name of bag.keys()) names.push(name);
-    const latest = await (await bag.getFileHandle('MOAKIT.AVI')).getFile();
+    const latest = await (await bag.getFileHandle('MOAKIT2.AVI')).getFile();
     const bytes = new Uint8Array(await latest.arrayBuffer());
     return { names:names.sort(), changed:bytes.length!==firstVideo.length || bytes.some((v,i)=>v!==firstVideo[i]) };
   });
-  expect(files).toEqual({names:['M1111111.AVI','MOAKIT.AVI','PHOTO.AVI'],changed:true});
+  expect(files).toEqual({names:['M1111111.AVI','MOAKIT2.AVI','PHOTO.AVI'],changed:true});
+});
+
+test('USB keeps the previous talking program on corrupt writes and checks removal after saving', async ({page}) => {
+  await page.addInitScript(() => {
+    window.showDirectoryPicker = async () => {
+      const bag = window.bag = await (await navigator.storage.getDirectory()).getDirectoryHandle('BAG', {create:true});
+      return {
+        name:'BAG', values:() => bag.values(),
+        removeEntry:name => window.ignoreDelete ? Promise.resolve() : bag.removeEntry(name),
+        async getFileHandle(name, options) {
+          const handle = await bag.getFileHandle(name, options);
+          if (!window.corrupt) return handle;
+          return { name, getFile:() => handle.getFile(), async createWritable() {
+            const writer = await handle.createWritable();
+            return { write:bytes => writer.write(bytes.subarray(0, 100)), close:() => writer.close(), abort:() => writer.abort() };
+          }};
+        }
+      };
+    };
+  });
+  await page.goto('/badge/studio/');
+  const save = page.locator('#usb-save'), result = page.locator('#status');
+  await save.click();
+  await expect(result).toContainText('저장 완료');
+  await page.evaluate(async () => {
+    const {fingerprint} = await import('/badge/check/avi.mjs');
+    window.readHash = async name => fingerprint(new Uint8Array(await (await (await bag.getFileHandle(name)).getFile()).arrayBuffer()));
+    window.before = await readHash('MOAKIT.AVI');
+    Blockly.getMainWorkspace().getBlocksByType('badge_emotion', false)[0].setFieldValue('sleepy', 'MOOD');
+    window.corrupt = true;
+  });
+  await save.click();
+  await expect(result).toContainText('다시 읽어 확인하지 못했어요');
+  expect(await page.evaluate(async () => await readHash('MOAKIT.AVI') === before)).toBe(true);
+  await page.evaluate(async () => {
+    for await (const name of bag.keys()) if (name !== 'MOAKIT.AVI') throw new Error('Truncated video left in BAG');
+    window.corrupt = false;
+    window.ignoreDelete = true;
+  });
+  await save.click();
+  await expect(result).toContainText('남아 있을 수 있어요');
+  await expect(result).not.toContainText('삭제 확인');
+  await page.evaluate(() => { window.ignoreDelete = false; });
+  await save.click();
+  await expect(result).toContainText('이전 작품 2개 삭제 확인');
+  await expect(page.locator('#check-saved')).toBeVisible();
+  expect(await page.evaluate(async () => {
+    const names = [];
+    for await (const name of bag.keys()) names.push(name);
+    const hash = await readHash(names[0]);
+    return { count:names.length, changed:hash !== before, correct:document.querySelector('#check-saved').hash === '#' + hash };
+  })).toEqual({count:1, changed:true, correct:true});
 });
 
 test('a lost readback reopens the original file without a second write',async({page})=>{

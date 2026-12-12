@@ -120,14 +120,17 @@ export function createGallery(io, deviceId) {
     }
   }
 
+  async function albumFiles() {
+    const entries = await directory(galleryPath);
+    return new Set(entries.filter(entry => entry.file).map(entry => entry.name));
+  }
+
   async function verifySaved(name, expected) {
     const previousAlbum = listed;
     let after = null;
     async function refresh() {
-      try {
-        const entries = await directory(galleryPath);
-        after = new Set(entries.filter(entry => entry.file).map(entry => entry.name));
-      } catch (error) { io.checkConnection(error); after = null; }
+      try { after = await albumFiles(); }
+      catch (error) { io.checkConnection(error); after = null; }
     }
     if (galleryPath) await refresh();
     let sample = null;
@@ -179,37 +182,53 @@ export function createGallery(io, deviceId) {
       return [...new Set([...known, ...(listed || []), ...failedNames])];
     },
     async retire(current, expected) {
+      const before = listed;
       await verifySaved(current, expected);
       // Only verified saves enter the journal or permit cleanup.
       remember(deviceId, [current, ...known]);
-      const candidates = new Set(listed || artworkNames.slice(0, 3));
-      for (const name of known) candidates.add(name);
+      const candidates = new Set([...(before || []), ...(listed || artworkNames.slice(0, 3)), ...known]);
       candidates.delete(current);
-      let removed = 0, incomplete = false;
-      const pending = [];
+      const pending = new Set(), acknowledged = [];
       for (const name of candidates) {
         if (!artworkNames.includes(name) && !isLegacyArtworkName(name)) continue;
         try {
-          const previouslyConfirmed = known.includes(name) && (!listed || listed.has(name));
-          if (!previouslyConfirmed) {
-            const sample = await readHead(name, headerSize);
-            if (!sample || !isStudioVideo(sample.head, sample.size)) {
-              if (!sample && listed?.has(name)) incomplete = true;
-              continue;
-            }
+          // A student may have reused a remembered name for a different file over USB.
+          const sample = await readHead(name, headerSize);
+          if (!sample) {
+            if (before?.has(name) || listed?.has(name) || (!listed && known.includes(name))) pending.add(name);
+            continue;
           }
+          if (!isStudioVideo(sample.head, sample.size)) continue;
+          pending.add(name);
           const ack = await request(0x23, [0, ...new TextEncoder().encode(name)]);
-          if (ack.status !== 0) throw new Error('키링에서 이전 작품 삭제를 확인하지 못했어요.');
-          removed++;
+          if (ack.status === 0) acknowledged.push(name);
           io.onProgress();
         } catch {
-          incomplete = true;
-          if (known.includes(name)) pending.push(name);
+          pending.add(name);
           if (!io.connected()) break;
         }
       }
+      // The badge can acknowledge a delete before the album has changed.
+      // A disconnected or empty directory is never proof of removal.
+      let removed = 0;
+      if (acknowledged.length && listed && io.connected()) {
+        let after;
+        try {
+          for (const delay of [0, 250, 500]) {
+            if (delay) await new Promise(resolve => setTimeout(resolve, delay));
+            if (!io.connected()) break;
+            after = await albumFiles();
+            if (after.has(current) && acknowledged.every(name => !after.has(name))) break;
+          }
+        } catch { after = null; }
+        if (after?.has(current)) {
+          for (const name of acknowledged) {
+            if (!after.has(name)) { pending.delete(name); removed++; }
+          }
+        }
+      }
       if (io.connected()) remember(deviceId, [current, ...pending]);
-      return { removed, cleanupIncomplete:incomplete, galleryUnavailable:!listed };
+      return { removed, cleanupIncomplete:pending.size > 0, galleryUnavailable:!listed };
     }
   };
 }

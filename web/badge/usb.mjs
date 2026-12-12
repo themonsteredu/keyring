@@ -41,8 +41,8 @@ async function writeVideo(handle, bytes, signal) {
 
 async function replaceInBag(bag, bytes, signal, onStage, pending) {
   const { occupied, previous } = await studioFiles(bag);
-  const name = pending.name || artworkNames.find(candidate => previous.some(entry => entry.name === candidate)) ||
-    artworkNames.find(candidate => !occupied.has(candidate));
+  // Preserve the last playable work until the entire replacement has been read back.
+  const name = pending.name || artworkNames.find(candidate => !occupied.has(candidate));
   if (!name) throw new Error('BAG 폴더에 키링용 이름을 쓰는 다른 파일이 있어요. 파일 이름을 확인해 주세요.');
   signal.throwIfAborted();
   const reusable = previous.find(entry => entry.name === name);
@@ -50,10 +50,11 @@ async function replaceInBag(bag, bytes, signal, onStage, pending) {
     throw new Error('다시 연결된 폴더에 같은 이름의 다른 파일이 있어요. 기존 파일은 그대로 두었어요.');
   }
   const handle = reusable ? reusable.handle : await bag.getFileHandle(name, {create:!pending.name});
+  const writing = !pending.name;
   try {
     // A disconnect after close may leave a complete file. Re-read that name
     // instead of creating a second artwork or reporting a false success.
-    if (!pending.name) {
+    if (writing) {
       await writeVideo(handle, bytes, signal);
       pending.name = name;
     }
@@ -69,23 +70,44 @@ async function replaceInBag(bag, bytes, signal, onStage, pending) {
   const copy = new Uint8Array(await saved.arrayBuffer());
   signal.throwIfAborted();
   if (copy.length !== bytes.length || !copy.every((byte, i) => byte === bytes[i])) {
+    // Only discard a truncated prefix of the file we just created. After a
+    // reconnection the name could refer to another student's file.
+    if (writing && copy.length < bytes.length && (copy.length === 0 || copy.length >= 80) &&
+        copy.every((byte, i) => byte === bytes[i])) {
+      try {
+        const latest = await handle.getFile();
+        if (latest.size === saved.size && latest.lastModified === saved.lastModified) await bag.removeEntry(name);
+      } catch { /* Keep the original verification error. */ }
+    }
     throw new Error('USB에 저장된 영상을 다시 읽어 확인하지 못했어요. 연결을 확인해 주세요.');
   }
-  let removed = 0, cleanupIncomplete = false;
+  const deleted = [];
+  let cleanupIncomplete = false;
   for (const old of previous.filter(entry => entry.handle.name !== handle.name)) {
     try {
       signal.throwIfAborted();
       onStage('이전 작품을 정리하는 중');
       const latest = await old.handle.getFile();
-      if (latest.size !== old.file.size || latest.lastModified !== old.file.lastModified) {
+      if (latest.size !== old.file.size || latest.lastModified !== old.file.lastModified ||
+          !isStudioVideo(new Uint8Array(await latest.slice(0, 5746).arrayBuffer()), latest.size)) {
         cleanupIncomplete = true;
         continue;
       }
       await bag.removeEntry(old.handle.name);
-      removed++;
-    } catch (error) {
-      if (error.name !== 'NotFoundError') cleanupIncomplete = true;
+      deleted.push(old.name);
+    } catch {
+      // NotFoundError can also mean the whole USB drive disappeared.
+      cleanupIncomplete = true;
     }
+  }
+  let removed = 0;
+  if (deleted.length) {
+    try {
+      const remaining = new Set();
+      for await (const entry of bag.values()) if (entry.kind === 'file') remaining.add(entry.name.toUpperCase());
+      if (remaining.has(name)) removed = deleted.filter(old => !remaining.has(old)).length;
+    } catch { /* An unavailable drive cannot confirm removal. */ }
+    if (removed !== deleted.length) cleanupIncomplete = true;
   }
   return { name, removed, cleanupIncomplete };
 }

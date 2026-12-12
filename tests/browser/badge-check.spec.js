@@ -5,14 +5,17 @@ async function saved(page) {
   await page.locator('#usb-save').click();
   await expect(page.locator('#check-saved')).toBeVisible();
   const contents=await page.evaluate(async()=>{
-    const file=await (await (await window.showDirectoryPicker()).getFileHandle('MOAKIT.AVI')).getFile();
+    const bag=await window.showDirectoryPicker(), names=[];
+    for await (const name of bag.keys()) names.push(name);
+    if (names.length!==1) throw new Error('Expected only the latest studio work');
+    const file=await (await bag.getFileHandle(names[0])).getFile();
     const b=new Uint8Array(await file.arrayBuffer());let binary='';
     for(let i=0;i<b.length;i+=8192)binary+=String.fromCharCode(...b.subarray(i,i+8192));
-    return btoa(binary);
+    return {name:file.name, data:btoa(binary)};
   });
-  const buffer=Buffer.from(contents,'base64');
+  const buffer=Buffer.from(contents.data,'base64');
   await expect(page.locator('#check-saved')).toHaveAttribute('href', '/badge/check/#'+crypto.createHash('sha256').update(buffer).digest('hex'));
-  return {buffer,name:'MOAKIT.AVI',mimeType:'video/x-msvideo'};
+  return {buffer,name:contents.name,mimeType:'video/x-msvideo'};
 }
 
 test('USB result checks actual bytes in a separate tab, no upload or second write',async({page})=>{

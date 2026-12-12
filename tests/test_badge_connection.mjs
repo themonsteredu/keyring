@@ -287,6 +287,13 @@ function transferringBadge(file, onPacket = () => {}, gallery = { files:new Map(
           continue;
         }
         assert.ok(authenticated);
+        if (gallery.deny === packet.op) {
+          const refusal=response(packet.op,packet.seq);
+          refusal[7]=1;
+          notify(refusal);
+          continue;
+        }
+        if (gallery.stall === packet.op && sessions.length <= (gallery.stalls || 1)) return;
         if (packet.op === 0x0c) {
           if (gallery.noDirectory) {
             const rejected = response(0x0c, packet.seq); rejected[7] = 1; notify(rejected);
@@ -352,7 +359,7 @@ function transferringBadge(file, onPacket = () => {}, gallery = { files:new Map(
           assert.equal(crc16(file), packet.data[4] * 256 + packet.data[5]);
         }
         notify(response(packet.op, packet.seq, replies[packet.op]));
-        if (packet.op === 0x1b) nextRange();
+        if (packet.op === 0x1b && !(gallery.stall===0x1d&&sessions.length===1)) nextRange();
       }
     };
   }
@@ -525,4 +532,44 @@ test('when directory browsing is unavailable only a matching readback confirms t
   assert.deepEqual(gallery.files.get(name), file);
   gallery.noReadback = true;
   await assert.rejects(upload(), /확인하지 못했어요/);
+});
+
+for (const [stall,code] of [[7,'S07'],[0x21,'S21'],[0x27,'S27'],[0x1b,'S1B'],[0x1d,'S1D']]) {
+  test('lost initial response '+code+' reconnects with one complete file and no misleading zero',async t=>{
+    t.mock.timers.enable({apis:['setTimeout']});
+    const file=new Uint8Array(13000).fill(41),stages=[];
+    const {device,sessions}=transferringBadge(file,undefined,{files:new Map(),stall});
+    let encodes=0;
+    const result=uploadExpression(device,async()=>{encodes++;return file;},(label,p)=>stages.push([label,p]),new AbortController().signal);
+    for (const ms of [50,12001,600,50]) {
+      await new Promise(setImmediate);t.mock.timers.tick(ms);
+    }
+    assert.ok((await result).retried);
+    assert.equal(sessions.length,2);
+    assert.equal(sessions[0].offset,0);
+    assert.deepEqual(sessions[1].bytes,file);
+    assert.ok(stages.some(([label])=>label.includes(code)));
+    assert.ok(!stages.some(([,percent])=>percent===0));
+    assert.equal(encodes,1);
+  });
+}
+test('two unanswered storage queries leave the previous artwork alone and identify S07', async t=>{
+  t.mock.timers.enable({apis:['setTimeout']});
+  const file=new Uint8Array(7000),files=new Map([['MOAKIT.AVI',file]]);
+  const {device,sessions}=transferringBadge(file,undefined,{files,stall:7,stalls:2});
+  const outcome=assert.rejects(uploadExpression(device,async()=>file,()=>{},new AbortController().signal),/S07/);
+  for(const ms of [50,12001,600,50,12001]){
+    await new Promise(setImmediate);t.mock.timers.tick(ms);
+  }
+  await outcome;
+  assert.equal(sessions.length,2);
+  assert.deepEqual([...files.keys()],['MOAKIT.AVI']);
+});
+
+test('an explicit file size rejection identifies S1B and never reconnects', async () => {
+  const file=new Uint8Array(13000), files=new Map([['MOAKIT.AVI',file]]);
+  const {device,sessions}=transferringBadge(file,undefined,{files,deny:0x1b});
+  await assert.rejects(uploadExpression(device,async()=>file,()=>{},new AbortController().signal),/거절.*S1B/);
+  assert.equal(sessions.length,1);
+  assert.deepEqual([...files.keys()],['MOAKIT.AVI']);
 });

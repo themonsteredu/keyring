@@ -113,7 +113,7 @@ export async function sendFile(io, bytes, progress, names = mediaFileNames(), ch
     throw new Error('배지에 담을 그림의 크기를 확인해 주세요.');
   }
   let seq = 0;
-  const next = () => seq++ & 255;
+  const next = io.nextSequence || (() => seq++ & 255);
   async function exchange(op, payload) {
     const id = next();
     await io.write(command(op, id, payload));
@@ -122,20 +122,26 @@ export async function sendFile(io, bytes, progress, names = mediaFileNames(), ch
     return reply.data;
   }
 
+  io.onSetup?.('S07', '배지 저장공간 확인 중');
   const handle = storageHandle(await exchange(0x07, [0xff,0,0,0,4]));
+  io.onSetup?.('S0C', '기존 앨범 확인 중');
   const occupied = new Set(await io.inspectGallery?.(handle));
   const candidates = artworkNames.filter(name => !occupied.has(name));
   // Some firmware asks again when a proposed filename exists. A retry of the
   // same notification keeps its original response. Never overwrite a listed file.
   if (!candidates.length) throw new Error('이전 작품 정리가 필요해요. USB로 키링의 BAG 폴더에 저장해 주세요.');
+  io.onSetup?.('S21', '파일 전송 준비 중');
   await exchange(0x21, [0]);
+  io.onSetup?.('S27', '배지의 저장 방식 확인 중');
   const capabilities = await exchange(0x27, [0,...handle,1]);
   const usesCRC = capabilities.at(-1) === 1;
   const tempName = new TextEncoder().encode(names.temporary);
+  io.onSetup?.('S1B', '배지에 파일 크기를 알리는 중');
   const start = await exchange(0x1b, [...u32(bytes.length), ...u16(crc16(bytes)), ...tempName, 0]);
   const chunkSize = read16(start, 0);
   if (!Number.isInteger(chunkSize) || chunkSize < 1 || chunkSize > 4096) throw new Error('배지에서 전송 크기를 확인하지 못했어요.');
 
+  io.onSetup?.('S1D', '배지의 첫 데이터 요청 대기 중');
   const writeData = io.writeData || ((data) => io.write(data));
   const previous = checkpoint.file === bytes && checkpoint.temporary === names.temporary ? checkpoint.ranges : [];
   Object.assign(checkpoint, { file:bytes, temporary:names.temporary, ranges:[] });
@@ -200,7 +206,7 @@ export async function sendFile(io, bytes, progress, names = mediaFileNames(), ch
       const total = covered.reduce((sum, [lo, hi]) => sum + hi - lo, 0);
       if (total > coveredBytes) {
         coveredBytes = total;
-        io.onNewBytes?.();
+        io.onNewBytes?.(total,bytes.length);
       }
     }
     complete = coveredBytes === bytes.length;

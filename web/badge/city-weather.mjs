@@ -194,7 +194,7 @@ export function createWeatherPanel(onChange, initialCityName, sampleId, receipt,
   return {
     get value() { return snapshot; },
     open() {
-      if (!weatherRequest && (!snapshot || (snapshot.source !== 'lesson' && Date.now() / 1000 - snapshot.time >= 900))) refresh();
+      if (!weatherRequest && (!snapshot || (!['lesson','kma'].includes(snapshot.source) && Date.now() / 1000 - snapshot.time >= 900))) refresh();
     }
   };
 }

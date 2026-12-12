@@ -1,5 +1,5 @@
 import { artworkNames, isLegacyArtworkName, isStudioVideo } from './artwork.mjs';
-import { encodeExpression } from './media.mjs';
+import { encodeExpression, weatherMovie } from './media.mjs';
 import { voiceLoadMessage } from './voice.mjs';
 
 async function pickBag() {
@@ -39,16 +39,24 @@ async function writeVideo(handle, bytes, signal) {
   }
 }
 
-async function replaceInBag(bag, bytes, signal, onStage) {
+async function replaceInBag(bag, bytes, signal, onStage, pending) {
   const { occupied, previous } = await studioFiles(bag);
-  const name = artworkNames.find(candidate => previous.some(entry => entry.name === candidate)) ||
+  const name = pending.name || artworkNames.find(candidate => previous.some(entry => entry.name === candidate)) ||
     artworkNames.find(candidate => !occupied.has(candidate));
   if (!name) throw new Error('BAG 폴더에 키링용 이름을 쓰는 다른 파일이 있어요. 파일 이름을 확인해 주세요.');
   signal.throwIfAborted();
   const reusable = previous.find(entry => entry.name === name);
-  const handle = reusable ? reusable.handle : await bag.getFileHandle(name, { create:true });
+  if (pending.name && !reusable && occupied.has(name)) {
+    throw new Error('다시 연결된 폴더에 같은 이름의 다른 파일이 있어요. 기존 파일은 그대로 두었어요.');
+  }
+  const handle = reusable ? reusable.handle : await bag.getFileHandle(name, {create:!pending.name});
   try {
-    await writeVideo(handle, bytes, signal);
+    // A disconnect after close may leave a complete file. Re-read that name
+    // instead of creating a second artwork or reporting a false success.
+    if (!pending.name) {
+      await writeVideo(handle, bytes, signal);
+      pending.name = name;
+    }
   } catch (error) {
     if (!occupied.has(name)) {
       try { if ((await handle.getFile()).size === 0) await bag.removeEntry(name); } catch {}
@@ -56,8 +64,10 @@ async function replaceInBag(bag, bytes, signal, onStage) {
     throw error;
   }
   // Reopen the committed file before retiring any of the earlier gallery items.
+  onStage('저장한 파일을 확인하는 중');
   const saved = await handle.getFile();
   const copy = new Uint8Array(await saved.arrayBuffer());
+  signal.throwIfAborted();
   if (copy.length !== bytes.length || !copy.every((byte, i) => byte === bytes[i])) {
     throw new Error('USB에 저장된 영상을 다시 읽어 확인하지 못했어요. 연결을 확인해 주세요.');
   }
@@ -80,6 +90,39 @@ async function replaceInBag(bag, bytes, signal, onStage) {
   return { name, removed, cleanupIncomplete };
 }
 
+function waitForReturn(signal) {
+  signal.throwIfAborted();
+  return new Promise((resolve,reject)=>{
+    const stop = () => {clearTimeout(timer);reject(signal.reason);};
+    const timer = setTimeout(()=>{signal.removeEventListener('abort', stop);resolve();},400);
+    signal.addEventListener('abort',stop,{once:true});
+  });
+}
+
+// This save can only use the handle picked for this click. Do not rescan
+// arbitrary drives or retain access to a classroom computer's disk.
+async function saveToSelectedBag(bag, bytes, signal, onStage) {
+  const pending = {};
+  let deadline;
+  for (;;) {
+    signal.throwIfAborted();
+    try {
+      const save = () => {
+        if (deadline && Date.now()>=deadline) throw new Error('USB 연결 대기가 끝났어요. 같은 배지의 BAG 폴더를 다시 선택해 주세요.');
+        return replaceInBag(bag,bytes,signal,onStage,pending);
+      };
+      return await (navigator.locks ? navigator.locks.request('e01-usb-write',{signal},save) : save());
+    } catch (e) {
+      signal.throwIfAborted();
+      if (!['NotFoundError','NotReadableError','InvalidStateError','NetworkError','UnknownError'].includes(e.name)) throw e;
+      deadline ??= Date.now()+30000;
+      if (Date.now()>=deadline) throw new Error('USB 연결을 확인하지 못했어요. 같은 배지의 BAG 폴더를 다시 선택해 주세요.');
+      onStage('USB 연결 대기 중 · 같은 배지를 다시 연결하세요 (' + Math.ceil((deadline-Date.now())/1000)+'초)');
+      await waitForReturn(signal);
+    }
+  }
+}
+
 export async function saveExpressionToDrive(design, signal, onStage) {
   // Open the native picker inside the button gesture, before rendering any media.
   let bag, file;
@@ -96,13 +139,13 @@ export async function saveExpressionToDrive(design, signal, onStage) {
     }
   }
   signal.throwIfAborted();
-  onStage('표정을 키링용 영상으로 만드는 중');
-  const bytes = await encodeExpression(design, { width:368, height:368 }, signal, () => onStage(voiceLoadMessage));
+  onStage(design.weather ? '키링용 날씨 영상 준비 중' : '표정을 키링용 영상으로 만드는 중');
+  const bytes = design.weather ? await weatherMovie(design.weather)
+    : await encodeExpression(design, { width:368, height:368 }, signal, () => onStage(voiceLoadMessage));
   signal.throwIfAborted();
   onStage('선택한 위치에 저장하는 중');
   if (bag) {
-    const replace = () => replaceInBag(bag, bytes, signal, onStage);
-    const result = await (navigator.locks ? navigator.locks.request('e01-usb-write', {signal}, replace) : replace());
+    const result = await saveToSelectedBag(bag, bytes, signal, onStage);
     return { ...result, bytes };
   }
   await writeVideo(file, bytes, signal);

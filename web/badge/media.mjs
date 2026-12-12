@@ -97,7 +97,7 @@ async function jpeg(canvas, quality) {
   return new Uint8Array(await blob.arrayBuffer());
 }
 
-export async function encodeExpression(design, { width, height, jpegQuality = 0.78 }, signal, onVoiceLoad) {
+export async function encodeExpression(design, { width, height, jpegQuality = 0.78, compactWeather = false }, signal, onVoiceLoad) {
   const canvas = document.createElement('canvas');
   canvas.width = width;
   canvas.height = height;
@@ -121,7 +121,11 @@ export async function encodeExpression(design, { width, height, jpegQuality = 0.
   }
   if (design.weather) await prepareWeatherDisplay();
   const animatedFace = design.weather || (!design.image && design.eye === 'glow');
-  const sequence = design.image ? [0,0,0] : animatedFace ? Array.from({length:glowFrames}, (_,i)=>i) : phases;
+  // Keep the full arc of the animation and native resolution on the radio.
+  // Eight evenly spaced phases at 4 fps use a quarter as many JPEG payloads.
+  const light = compactWeather && design.weather;
+  const sequence = light ? Array.from({length:8}, (_,i)=>i*glowFrames/8) :
+    design.image ? [0,0,0] : animatedFace ? Array.from({length:glowFrames}, (_,i)=>i) : phases;
   for (const phase of sequence) {
     signal?.throwIfAborted();
     const key = design.image ? 'photo' : animatedFace ? phase : design.frames[phase];
@@ -138,5 +142,20 @@ export async function encodeExpression(design, { width, height, jpegQuality = 0.
       design.weather.source === 'lesson' ? 'MOAKIT classroom weather simulation, observation at 10:00 KST' :
       'Weather data: Open-Meteo (https://open-meteo.com/), CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)';
   }
-  return buildMjpgAvi(frames, { width, height, fps: animatedFace ? glowFps : 3, comment });
+  return buildMjpgAvi(frames, { width, height, fps: light ? 4 : animatedFace ? glowFps : 3, comment });
+}
+
+// One cache per immutable weather reading. Never reuse an earlier city's movie
+// or a file sized for a different display. Failed encodes are retriable.
+const weatherMovies = new WeakMap();
+export function weatherMovie(weather, radio=false, {width=368,height=368}={}) {
+  let versions = weatherMovies.get(weather);
+  if (!versions) weatherMovies.set(weather, versions=new Map());
+  const key = [width,height,radio].join('/');
+  if (!versions.has(key)) {
+    const movie = encodeExpression({weather}, {width,height,compactWeather:radio,jpegQuality:radio ? .58 : .78});
+    versions.set(key,movie);
+    movie.catch(()=>versions.delete(key));
+  }
+  return versions.get(key);
 }

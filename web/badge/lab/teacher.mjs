@@ -1,26 +1,26 @@
 import {el} from '../kma/ui.mjs';
 import {icon,tag,pill,badge,studioURL} from '../relay/visuals.mjs';
-import {sourceUrl} from '../kma/record.mjs';
+import {comparison,recordTable,findings} from './observer.mjs';
 import {historyChart} from './graph.mjs';
-import {when,day} from './model.mjs';
+import {day} from './model.mjs';
 import {careerCards,film,roughDraft} from './careers.mjs';
 
 export const stages=[0,0,0,0,0,0,0,1,1,2,3,3];
-const parts=[[0,'직업 탐색',15],[7,'자료 분석',15],[8,'학교 방송',15],[9,'표정 코딩',20],[10,'꾸미기',20],[11,'공유',5]];
+const parts=[[0,'직업 탐색',15],[7,'관측 실습',15],[8,'학교 방송',15],[9,'표정 코딩',20],[10,'꾸미기',20],[11,'공유',5]];
 // Each projected question has a separate prompt and wrap-up for the instructor.
 const pages=[
   ['0–2분','날씨 뉴스 한 줄을 누가 만들까요?','네 직업 중에서 내가 맡고 싶은 일은 무엇인가요?',
     '학생들에게 아침에 날씨를 확인한 곳을 물어보세요. 방송 화면 밖에서 누가 무슨 일을 했을지 짝과 추측하게 한 뒤, 직업을 하나씩 눌러 도구와 역량을 소개합니다.',
-    '관측원은 장비를 점검하고, 분석가는 기록을 비교합니다. 예보관은 앞으로의 날씨를 판단하고, 캐스터는 청중의 말로 풀어냅니다. 네 역할 중 오늘은 분석과 방송을 직접 해 봅니다.'],
-  ['2–4분','기상관측원은 무엇을 점검할까요?','오전 9시부터 센서가 같은 숫자만 보냅니다. 어디부터 살펴볼까요?',
-    '사진에서 관측 장비가 놓인 환경을 살펴보세요. “오전 내내 25도라면 고장일까요?” 장비 상태, 통신, 주변 관측소 기록을 어떤 순서로 살필지 물어봅니다.',
-    '같은 값이 이어졌다는 사실만으로 고장이라 단정할 수 없습니다. 센서는 공기의 온도와 상대습도를 재고, 담당자는 장비와 관측 환경을 점검합니다. 사진은 미국의 장비 예시입니다.'],
+    '관측원은 장비를 점검하고, 분석가는 기록을 비교합니다. 예보관은 앞으로의 날씨를 판단하고, 캐스터는 청중의 말로 풀어냅니다. 오늘은 기록을 점검하고, 자료를 분석한 뒤, 학교 방송까지 해 봅니다.'],
+  ['2–4분','기상관측원은 무엇을 확인할까요?','습도계에는 99%가 일곱 번 찍혔습니다. 어디부터 살펴볼까요?',
+    '관측 장비 사진에서 출발합니다. 습도계는 공기의 상대습도를, 시정계는 빛이 얼마나 흩어지는지 등을 이용해 보이는 거리를 알아냅니다. 두 장비가 알려 주는 정보가 어떻게 다른지 물어보세요.',
+    '관측원은 장비가 보낸 자료의 누락과 이상을 살피고 필요하면 점검을 요청합니다. 같은 값이 반복되면 확인할 이유가 생기지만 고장으로 단정할 수 없어요. 정시에 같은 숫자가 찍혀도 중간에 변했을 수 있습니다.'],
   ['4–6분','날씨를 전하는 사람들','영상 1  ·  누가 어떤 자료를 다음 사람에게 넘기나요?',
     '영상을 재생하기 전에 왼쪽 학생은 자료를 모으고 분석하는 일, 오른쪽 학생은 예측하고 전하는 일을 살핍니다. 영상이 끝나면 서로 설명하게 합니다.',
     '관측 기록에는 장소와 시각이 따라갑니다. 자료가 통신망을 거쳐 서버로 모이고, 검토와 분석을 거쳐 방송과 앱에 닿습니다. 관측값이 전달되는 과정과 예보가 만들어지는 과정은 구분합니다.'],
-  ['6–8분','기상 데이터 분석가는 숫자를 어떻게 확인할까요?','25°C와 72%만 보고 우리 학교 날씨라고 말해도 될까요?',
-    '관측소, 시각, 단위 중 무엇이 필요한지 먼저 말하게 합니다. 출처를 연 뒤 “우리 학교 운동장도 같은 값이었을까?”라고 물어봅니다.',
-    '광주 관측소에서 2026년 9월 8일 오전 9시에 측정한 기온과 상대습도입니다. 운동장 값은 이 자료로 알 수 없어요. 분석가에게는 출처를 확인하는 습관과 수치 비교 능력이 필요합니다.'],
+  ['6–8분','비슷한 습도라면 시정도 비슷할까요?','기상 데이터 분석가처럼 같은 시각의 두 지점을 비교해 봅시다. 시정은 물체를 알아볼 수 있는 거리입니다.',
+    '먼저 시정 값을 가린 채 습도 98%와 97%를 보여 줍니다. 두 곳에서 비슷하게 멀리 보일지 예측한 뒤 시정 보기를 누르세요. 학생에게 같은 시각인지, 단위가 무엇인지 확인하게 합니다.',
+    '9월 8일 01시 순천은 8.8 km, 보성군은 16.3 km였습니다. 시정 차이는 7.5 km입니다. 가까운 지점의 기록은 비교할 단서입니다. 관측 환경이 다르므로 한 지점의 수치로 다른 지점의 기록을 고칠 수 없습니다.'],
   ['8–11분','기상예보관은 어떤 근거로 판단할까요?','두 모델의 예측이 다릅니다. 무엇을 더 보고 싶나요?',
     '가상 상황입니다. 두 예측을 보여 준 뒤 각자 한 가지 근거를 요청하게 하세요. “최신 관측 보기”를 누르고 어떤 판단이 달라졌는지 물어봅니다. 마지막에는 예보관의 판단을 공개합니다.',
     '기온 변화와 구름의 이동, 모델의 경향을 종합합니다. 더 많은 자료가 생겨도 불확실성은 남습니다. 한 지점의 지난 하루 기록만으로 다음 날을 확정할 수는 없습니다.'],
@@ -30,11 +30,11 @@ const pages=[
   ['13–15분','기상캐스터라면 어떻게 전할까요?','학교 방송부에서 온 초안입니다. 어느 부분부터 확인할까요?',
     '한 명은 방송부 데스크, 한 명은 캐스터가 되어 초안을 읽습니다. “정오가 가장 더웠다는 말은 어떤 자료로 확인할까?” “다음 날의 근거도 있을까?”를 묻고 취재 순서를 공개합니다.',
     '활동을 열면 모둠이 관측 그래프에서 두 시각을 찾아 차이를 계산합니다. 학생들이 직접 고친 원고를 짝과 교대해 읽게 하세요. 먼저 분석가, 다음은 기상캐스터입니다.'],
-  ['15–30분','정오가 정말 가장 더웠을까요?','하루 24개 기록에서 최저·최고 기온과 두 값의 차이를 찾으세요.',
-    '3분간 정오 가설을 세우고, 7분간 기온 그래프와 습도 그래프를 교차 확인합니다. 마지막 5분은 두 값의 차를 계산하고 원본 표와 대조하세요. 학생들이 먼저 찾도록 답을 가려 둡니다.',
-    '정시 기록 사이에 더 극단적인 값이 있었을 수 있습니다. “24개 기록 중”이라고 표현하세요. 최고 기온을 기록한 시각이 여럿이면 어느 시각을 골라도 됩니다.'],
+  ['15–20분','습도 99%가 일곱 번, 시정도 같았을까요?','시정이 1 km 미만인 기록을 찾고, 02시와 04시의 차이를 계산하세요.',
+    '오른쪽에서 시간별(5분) → 지점별(4분) → 풀이(2분) → 하루 기온(4분)을 차례로 여세요. 학생이 일지를 마치면 짝끼리 각자 요청한 자료와 그 이유를 비교합니다. ‘다음’은 학교 방송으로 넘어갑니다.',
+    '03~07시 정시 기록 5건입니다. 두 시각은 9.3 km, 두 지점은 13.9 km 차이입니다. “7번 모두 99%”와 “6시간 내내 99%”를 구별하세요. 같은 지점의 분 단위 기록과 예비 습도계, 점검 이력을 요청할 수 있습니다. 이 활동의 1 km는 수업에서 정한 비교선입니다.'],
   ['30–45분','우리 학교 날씨 뉴스','초안을 고쳐 20초 동안 전해 보세요. 짝은 숫자와 근거를 확인해요.',
-    '6분은 친구들이 알아듣기 쉬운 문장으로 고치고 4분은 짝과 교대해 방송합니다. 아래 현황에서 원고를 완성한 두 모둠을 골라 각자 기기로 발표시키고 3분간 비교합니다. 마지막 2분은 나에게 맞는 일을 고르고 이유를 말합니다.',
+    '6분은 원고를 고치고 4분은 짝과 교대해 방송합니다. 관측 일지에서 사실 한 가지를 덧붙일 때는 순천임을 밝혀요. 아래 현황에서 원고를 완성한 두 모둠을 골라 각자 기기로 발표시키고 3분간 비교합니다. 마지막 2분은 나에게 맞는 일을 고르고 이유를 말합니다.',
     '날짜와 관측소, 가장 더웠던 시각과 기온이 들어갔나요? 근거 없는 예측을 지웠나요? 웹앱은 숫자와 자료 종류를 확인합니다. 표현의 정확성은 짝과 검토하세요. 같은 탭에서 2차시를 시작합니다.'],
   ['0–20분','날씨를 표정으로 전하는 키링','정보를 표시할 규칙을 코딩하고 하루를 20초로 재생해요.',
     '기상 서비스 개발자가 되어 봅니다. 원고에서 가장 더웠던 순간을 어떤 표정으로 알릴지 정하세요. 영상 시범을 본 뒤 온도·습도 조건이 겹치면 어느 표정을 먼저 보여 줄지 예측하고 실행해 봅니다.',
@@ -65,6 +65,41 @@ function forecast(){
   }
   render();return panel;
 }
+function observerLesson(id,name){
+  const prompts=[
+    pages[7],
+    ['20–24분','순천 습도계가 멈췄을까요?','04시 보성군과 비교해 보세요. 다음 근무자에게 어떤 자료를 더 확인하라고 할까요?'],
+    ['24–26분','습도는 같아도 시정은 다를 수 있어요','일곱 번의 기록만으로 그 사이에도 습도가 계속 같았다고 말할 수 있을까요?'],
+    ['26–30분',name+'에서 가장 더웠던 때는?','관측 일지를 마치고 '+name+'의 정시 기온 24개에서 최저와 최고를 찾으세요.']
+  ];
+  const panel=el('div',{class:'obs-teaching'});
+  const body=el('div',{class:'obs-board'});
+  const controls=el('div',{class:'obs-tabs','aria-label':'관측 실습 자료'});
+  const steps=[['시간별',()=>recordTable()],['지점별',()=>comparison()],['풀이',()=>findings()],['하루 기온',()=>historyChart(id,{initial:12}).panel]];
+  function explain(i){
+    const question=panel.closest('.lesson-slide')?.querySelector('.question');
+    if(!question)return;
+    const [time,title,line]=prompts[i];
+    question.replaceChildren(tag('eyebrow','PART 1  ·  1차시  '+time),el('h1',{},title),el('p',{},line));
+  }
+  const tabs=steps.map(([text,draw],index)=>el('button',{type:'button','aria-pressed':String(index===0),onclick:()=>{
+    tabs.forEach((b,j)=>b.setAttribute('aria-pressed',String(j===index)));
+    body.replaceChildren(draw());explain(index);
+  }},text));
+  controls.append(...tabs);body.append(steps[0][1]());panel.append(controls,body);
+  return panel;
+}
+function demonstrate(){
+  const sample=comparison(1);
+  sample.classList.add('covered');
+  for(const item of sample.querySelectorAll('.obs-distance b,.obs-ruler,.ticks'))item.setAttribute('aria-hidden','true');
+  const button=el('button',{class:'action',type:'button',id:'reveal',onclick:()=>{
+    const hidden=sample.classList.toggle('covered');
+    for(const item of sample.querySelectorAll('.obs-distance b,.obs-ruler,.ticks'))item.setAttribute('aria-hidden',String(hidden));
+    button.textContent=hidden?'시정 보기':'시정 가리기';
+  }},'시정 보기');
+  sample.append(button);return sample;
+}
 function illustrate(i,ctx){
   const {row,room}=ctx;
   switch(i){
@@ -72,26 +107,24 @@ function illustrate(i,ctx){
     case 1:return el('figure',{class:'station-photo'},el('img',{src:'/badge/art/observation-station.webp',alt:'자동기상관측소에 설치된 관측 장비',width:960,height:627}),
       el('figcaption',{},'장비 예시 · 미국 스털링 ',el('a',{href:'https://www.weather.gov/asos',target:'_blank',rel:'noopener'},'NOAA/NWS ↗')));
     case 2:return film('careers',pages[i][1]);
-    case 3:return el('div',{class:'record-pair'},
-      el('div',{class:'pair'},tag('display','25°C'),tag('display','72%')),
-      reveal('기록의 출처 열기',()=>el('a',{href:sourceUrl(when(9)),class:'source-answer',rel:'noopener',target:'_blank'},'광주 관측소 · 2026.09.08 09:00',icon('external'))));
+    case 3:return demonstrate();
     case 4:return forecast();
     case 5:return film('newsroom',pages[i][1]);
     case 6:return el('div',{class:'news-sample'},tag('eyebrow','학교 방송부  ·  AI 초안 예시'),
-      el('p',{class:'display'},roughDraft),reveal('취재 순서 보기',()=>el('b',{},'출처 확인 → 기록 비교 → 원고 수정 → 방송')));
-    case 7:return historyChart(room.station,{initial:12}).panel;
+      el('p',{class:'display'},roughDraft),reveal('취재 순서 보기',()=>el('b',{},'관측 일지 작성 → 기온 분석 → 원고 수정 → 방송')));
+    case 7:return observerLesson(room.station,row.station);
     case 8:return el('div',{class:'news-sample'},tag('eyebrow',row.station+' 관측소 · '+day.replaceAll('-','.')),
       el('p',{class:'display'},'어느 시각에 몇 도였나요?'),el('b',{},'다음 날을 예측할 근거도 있나요?'),tag('','20초 방송 후 가장 잘 맞았던 역할을 말해 보세요.'));
     case 9:return film('conditions','기온이 표정으로 바뀌는 과정');
     case 10:return el('div',{class:'sky'},el('div',{class:'float-set'},tag('felt cloud',''),tag('felt star',''),tag('spark a',''),badge(row)));
-    case 11:return el('div',{class:'sample-list'},tag('display','분석가 · 수치로 검증하기'),tag('display','캐스터 · 쉽게 설명하기'),tag('display','개발자 · 규칙 설계하기'));
+    case 11:return el('div',{class:'sample-list'},tag('display','관측원 · 기록 점검하기'),tag('display','분석가 · 수치로 검증하기'),tag('display','캐스터 · 쉽게 설명하기'),tag('display','개발자 · 규칙 설계하기'));
   }
 }
 export function counts(root,groups){
-  const summary=el('summary',{},el('span',{class:'meter'},'참여 '+groups.length+'모둠',tag('','원고 완성 '+groups.filter(g=>g.matched).length),
+  const summary=el('summary',{},el('span',{class:'meter'},'참여 '+groups.length+'모둠',tag('','분석 완료 '+groups.filter(g=>g.identified).length),tag('','원고 완성 '+groups.filter(g=>g.matched).length),
     tag('','실험 완료 '+groups.filter(g=>g.received).length)),icon('down',16));
   root.replaceChildren(summary,el('div',{class:'roster'},...groups.map(g=>el('span',{class:'group'+(g.matched?' complete':'')},
-    g.num+'모둠',el('b',{},g.received?'실험 완료':g.matched?'원고 완성':g.identified?'자료 분석':'참여')))));
+    g.num+'모둠',el('b',{},g.received?'실험 완료':g.matched?'원고 완성':g.identified?'관측·분석 완료':'참여')))));
 }
 export function teacher(ctx){
   const {room,draft,move,status,send}=ctx;

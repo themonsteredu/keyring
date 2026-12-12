@@ -6,12 +6,18 @@ import {stations,day,hh,extremes,defaults,active,outcomes,transitions,compile,ra
 import {feelings} from '../phrases.mjs';
 import {drawGlow} from '../glow.mjs';
 import {careerCards,film,roughDraft} from './careers.mjs';
+import {observerStep} from './observation.mjs';
+import {scan,review,debrief,recall} from './observer.mjs';
 
 const wait=text=>el('p',{class:'waiting'},icon('time',18),text);
 const dateLabel=day.replaceAll('-','.');
 export function view(room,draft={}){
   if(!room.opened||(room.role==='solo'&&!draft.started&&!room.me.identified))return 'intro';
-  if(!room.me.identified)return 'range';
+  if(!room.me.identified){
+    const step=observerStep(draft);
+    if(step!=='complete'||!draft.reportRead)return step;
+    return 'range';
+  }
   if(!room.me.matched||draft.editing)return 'news';
   if(room.opened<2||(room.role==='solo'&&!draft.partTwo&&!room.me.receipt))return 'pause';
   return room.opened<3||!room.me.receipt?'experiment':'decorate';
@@ -56,9 +62,9 @@ function range(ctx){
     send('range',{low:draft.low,high:draft.high});
   };
   return [graph.panel,el('div',{class:'challenge'},tag('eyebrow','PART 1  ·  기상 데이터 분석가'),
-    el('h1',{},'정오가 가장 더웠을까요?'),el('p',{},'24개 기록에서 두 시각을 골라 아래 칸에 담아요.'),actions,
+    el('h1',{tabindex:'-1'},ctx.row.station+'에서 가장 더웠던 때는?'),el('p',{},'24개 정시 기록에서 최저·최고 기온을 찾아요.'),actions,
     el('label',{class:'gap-row',for:'gap'},tag('','두 기온의 차'),gap,'°C'),
-    pill('분석 결과 확인',submit,{id:'compare'}))];
+    pill('분석 결과 확인',submit,{id:'compare'}),recall(draft))];
 }
 function byline(ctx){
   return dateLabel+'  ·  '+ctx.row.station+' 관측소';
@@ -74,7 +80,7 @@ function newsroom(ctx){
     tag('eyebrow','학교 방송부  ·  AI 초안 예시'),el('p',{class:'quote display'},roughDraft),
     el('strong',{},byline(ctx)),el('div',{class:'fact-list'},...evidence.map(([h,label])=>
       el('div',{},tag('',label),tag('',hh(h)),el('b',{},data[h][0]+'°C'),tag('',data[h][1]+'%')))),
-    el('div',{class:'gap-result'},'두 기온의 차',el('b',{},spread(data)+'°C')));
+    el('div',{class:'gap-result'},'두 기온의 차',el('b',{},spread(data)+'°C')),recall(draft));
   const scope=el('select',{id:'scope',onchange:()=>{memo({scope:scope.value});note();}},
     new Option('자료로 확인할 수 있는 내용',''),new Option('다음 날 날씨까지','forecast'),new Option('이날 관측한 날씨만','observed'));
   scope.value=draft.scope??'';
@@ -220,7 +226,8 @@ function experiment(ctx){
 export function student(ctx){
   const {view,status,room}=ctx;
   if(view==='intro')return introduction(ctx);
-  const panels=({range,news:newsroom,pause:rehearsal,experiment,decorate:experiment})[view](ctx);
-  return el('section',{class:'activity-card '+view},...panels,status,room.role==='solo'?el('button',{type:'button',id:'restart',class:'text-link',
+  const isObservation=['scan','review','complete'].includes(view);
+  const panels=({scan,review,complete:debrief,range,news:newsroom,pause:rehearsal,experiment,decorate:experiment})[view](ctx);
+  return el('section',{class:'activity-card '+(isObservation?'observation ':'')+view},...panels,status,room.role==='solo'?el('button',{type:'button',id:'restart',class:'text-link',
     onclick:()=>{if(confirm('내 활동을 처음부터 다시 할까요?'))ctx.reset();}},icon('refresh',15),'다시 하기'):null);
 }

@@ -1,3 +1,4 @@
+const {observe}=require('./helpers-observer');
 const {test,expect}=require('@playwright/test');
 const fs=require('node:fs/promises');
 test('entrance shows real archival provenance when the official feed cannot be reached, teacher, student and solo entries work',async({page})=>{
@@ -35,6 +36,8 @@ test('career exploration and two school news reports precede editable expression
    await p.locator(sel).evaluate((el,n)=>{el.value=n;el.dispatchEvent(new Event('input'));},n);
  }
  async function solve(p,wrong=false){
+   await observe(p,{testMistakes:wrong});
+   await p.click('#to-daily');
    await expect(p.locator('#compare')).toBeVisible(ready);
    if(wrong){
      await p.click('#pick-high');await p.click('#pick-low');await p.click('#compare');

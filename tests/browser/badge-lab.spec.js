@@ -1,3 +1,4 @@
+const {observe}=require('./helpers-observer');
 const {test,expect}=require('@playwright/test');
 const endpoint='**/functions/v1/keyring-kma-lesson';
 test('teacher entry is gated, seven screens fit a laptop and student access opens only on command',async({page})=>{
@@ -31,11 +32,23 @@ test('teacher entry is gated, seven screens fit a laptop and student access open
       await expect(page.locator('.job-list button')).toHaveCount(4);
       await page.locator('[data-role=mic]').click();await expect(page.locator('.job-detail')).toContainText('표현력');
     }
+    if(i===3){
+      await expect(page.locator('.obs-distance b').first()).toBeHidden();
+      await page.click('#reveal');await expect(page.locator('.obs-distance b').first()).toHaveText('8.8 km');
+    }
     if(i===6){await page.click('#reveal');await expect(page.locator('.reveal')).toContainText('원고 수정');}
     expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
     await page.keyboard.press('ArrowRight');
   }
   await expect(page.locator('.topic-7')).toBeVisible();expect(state.opened).toBe(1);
+  await expect(page.locator('.obs-board .obs-row')).toHaveCount(8);
+  await expect(page.locator('.obs-board')).not.toContainText('판단 보류');
+  await page.getByRole('button',{name:'지점별'}).click();
+  await expect(page.locator('.obs-board .obs-distance b').last()).toHaveText('14.0 km');
+  await page.getByRole('button',{name:'풀이'}).click();
+  await expect(page.locator('.obs-board')).toContainText('판단 보류');
+  await page.getByRole('button',{name:'하루 기온'}).click();
+  await expect(page.locator('.obs-board canvas')).toBeVisible();
   await page.reload();await expect(page.locator('#teacher-pin')).toHaveValue('');
   await page.fill('#teacher-pin','9876');await page.click('#open-teacher');
   await expect(page.locator('.topic-7')).toBeVisible();
@@ -54,6 +67,10 @@ test('phone day challenge maps selected conditions into editable blocks and pres
   await page.goto('/badge/solo/?station=156');
   await expect(page.locator('.job-list button')).toHaveCount(4);
   await page.click('#start-career');
+  await observe(page,{testMistakes:true});
+  await page.click('#to-daily');
+  await page.locator('.obs-recall summary').click();await expect(page.locator('.handover-copy')).toContainText('분 단위');
+  await page.locator('.obs-recall summary').click();
   const hour=page.locator('.hour-bar');
   await hour.fill('6');await page.click('#pick-low');await hour.fill('16');await page.click('#pick-high');
   await page.fill('#gap','9');await page.click('#compare');await expect(page.locator('#action-status')).toContainText('빼 보세요');
@@ -84,4 +101,21 @@ test('phone day challenge maps selected conditions into editable blocks and pres
   await page.click('#use-rules');await page.click('#decorate');await expect(page.locator('#code-status')).toContainText('하루의 표정');
   expect(await page.evaluate(()=>Blockly.getMainWorkspace().getBlocksByType('badge_wait',false).reduce((n,b)=>n+Math.round(b.getFieldValue('SECONDS')*8),0))).toBe(160);
   await page.click('#weather-tab');await expect(page.locator('#weather-report')).toContainText('기상청');
+});
+
+test('observer practice is local, retains the handover on refresh, and prints just the log',async({page})=>{
+  await page.setViewportSize({width:390,height:844});
+  const sent=[];
+  page.on('request',req=>{if(req.method()!=='GET')sent.push(req.url());});
+  await page.goto('/badge/observer/');
+  await observe(page,{testMistakes:true});
+  await page.reload();
+  await expect(page.locator('.handover-copy')).toContainText('정시 사이');
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+  await page.emulateMedia({media:'print'});
+  await expect(page.locator('.obs-log')).toBeVisible();await expect(page.locator('.obs-buttons')).toBeHidden();
+  await page.emulateMedia({media:'screen'});
+  page.on('dialog',d=>d.accept());await page.click('#repeat-case');
+  await expect(page.locator('#time-diff')).toHaveValue('');
+  expect(sent).toEqual([]);
 });

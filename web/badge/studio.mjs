@@ -374,10 +374,10 @@ el('send').addEventListener('click',async()=>{
     const summary = '전송 완료! 키링에서 ' + name + ' 확인 · ' +
       (reduced ? '작은 날씨 영상으로 재전송 ' : smallFirst ? '작은 날씨 영상 전송 ' : retried ? '재연결 후 파일 전송 ' : '파일 전송 ') +
       (elapsedMs / 1000).toFixed(1) + '초 · ' + Math.round(byteLength / 1000) + ' KB';
-    const cleanup = removed ? ' · 이전 작품 ' + removed + '개 정리' : '';
-    const help = cleanupIncomplete ? ' 이전 작품 정리를 마치지 못했어요. USB로 BAG 폴더에 저장해 주세요.' :
-      galleryUnavailable ? ' 예전 작품이 남아 있으면 USB로 BAG 폴더에 한 번 저장해 주세요.' : '';
-    status(summary + cleanup + help);
+    const cleanup = removed ? ' · 이전 작품 ' + removed + '개 삭제 확인' : '';
+    if (cleanupIncomplete || galleryUnavailable) {
+      status('새 작품 저장 확인 · 이전 작품 삭제 미확인. USB로 BAG 폴더에 저장해 주세요.');
+    } else status(summary + cleanup);
     await offerCheck(sent);
   } catch(err) {
     let message=err.message;
@@ -408,8 +408,8 @@ el('usb-save').addEventListener('click', async () => {
     const { name, removed, cleanupIncomplete, filePickerOnly, bytes } =
       await saveExpressionToDrive(design, controller.signal, showStage);
     let result = name + ' 저장 완료. ';
-    if (removed) result += '이전 작품 ' + removed + '개를 정리했어요. ';
-    if (cleanupIncomplete) result += '이전 작품이 일부 남아 있어요. 같은 BAG 폴더에 다시 저장해 주세요.';
+    if (removed) result += '이전 작품 ' + removed + '개 삭제 확인. ';
+    if (cleanupIncomplete) result += '이전 작품이 남아 있을 수 있어요. 같은 BAG 폴더에 다시 저장해 주세요.';
     else if (filePickerOnly) result += '다음에도 같은 파일에 덮어써 주세요. 예전 파일 정리에는 BAG 폴더 선택이 필요해요.';
     else result += '키링 드라이브를 안전하게 꺼낸 뒤 재생해 보세요.';
     status(result);

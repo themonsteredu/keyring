@@ -297,7 +297,7 @@ function transferringBadge(original, onPacket = () => {}, gallery = { files:new 
         }
         if (gallery.stall === packet.op && sessions.length <= (gallery.stalls || 1)) return;
         if (packet.op === 0x0c) {
-          if (gallery.noDirectory) {
+          if (gallery.noDirectory || (session.deleted && gallery.loseDirectoryAfterDelete)) {
             const rejected = response(0x0c, packet.seq); rejected[7] = 1; notify(rejected);
             continue;
           }
@@ -343,7 +343,9 @@ function transferringBadge(original, onPacket = () => {}, gallery = { files:new 
           if (gallery.rejectDelete) {
             const rejected = response(0x23, packet.seq); rejected[7] = 1; notify(rejected);
           } else {
-            assert.ok(gallery.files.delete(name)); notify(response(0x23, packet.seq));
+            if (!gallery.keepAfterAck) assert.ok(gallery.files.delete(name));
+            session.deleted = true;
+            notify(response(0x23, packet.seq));
           }
           continue;
         }
@@ -494,6 +496,55 @@ test('updates from two browsers replace old studio media and keep other gallery 
   assert.deepEqual(gallery.files.get(b.name), third);
 });
 
+test('a delete acknowledgement alone cannot confirm that the old work left the album', async () => {
+  const old = buildMjpgAvi([new Uint8Array(2500)], { width:368, height:368 });
+  const next = buildMjpgAvi([new Uint8Array(2600)], { width:368, height:368 });
+  const gallery = { files:new Map([['MOAKIT.AVI', old]]), keepAfterAck:true };
+  const send = () => uploadExpression(transferringBadge(next, undefined, gallery).device,
+    () => next, () => {}, new AbortController().signal);
+  const result = await send();
+  assert.deepEqual([...gallery.files], [['MOAKIT.AVI', old], [result.name, next]]);
+  assert.equal(result.removed, 0);
+  assert.equal(result.cleanupIncomplete, true);
+  gallery.keepAfterAck = false;
+  const retry = await send();
+  assert.equal(retry.removed, 2);
+  assert.equal(retry.cleanupIncomplete, false);
+  assert.deepEqual([...gallery.files], [[retry.name, next]]);
+});
+
+test('losing album access just after a delete never reports a confirmed removal', async () => {
+  const work = buildMjpgAvi([new Uint8Array(2500)], { width:368, height:368 });
+  const gallery = { files:new Map([['MOAKIT.AVI', work]]), loseDirectoryAfterDelete:true };
+  const result = await uploadExpression(transferringBadge(work, undefined, gallery).device,
+    () => work, () => {}, new AbortController().signal);
+  assert.deepEqual([...gallery.files], [[result.name, work]]);
+  assert.equal(result.removed, 0);
+  assert.equal(result.cleanupIncomplete, true);
+});
+
+test('a remembered studio filename can now belong to a different personal file', async (t) => {
+  const data = new Map();
+  const storage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  Object.defineProperty(globalThis, 'localStorage', { configurable:true, value:{
+    getItem: key => data.get(key), setItem: (key, value) => data.set(key, value)
+  } });
+  t.after(() => {
+    if (storage) Object.defineProperty(globalThis, 'localStorage', storage);
+    else delete globalThis.localStorage;
+  });
+  const work = buildMjpgAvi([new Uint8Array(2500)], { width:368, height:368 });
+  const gallery = { files:new Map() };
+  const send = () => uploadExpression(transferringBadge(work, undefined, gallery).device,
+    () => work, () => {}, new AbortController().signal);
+  const first = await send();
+  const personal = new TextEncoder().encode('private video now using the old name');
+  gallery.files.set(first.name, personal);
+  const next = await send();
+  assert.equal(next.removed, 0);
+  assert.deepEqual([...gallery.files], [[first.name, personal], [next.name, work]]);
+});
+
 test('rejected new media keeps the old project; an interrupted cleanup is retried on the next send', async () => {
   const bytes = buildMjpgAvi([new Uint8Array(2500)], { width:368, height:368 });
   const gallery = { files:new Map([['MOAKIT.AVI', bytes]]), rejectSave:true };
@@ -532,10 +583,13 @@ test('a newly listed but truncated picture never replaces the previous picture',
 test('a slow album index is allowed to catch up when file readback is unavailable', async () => {
   const old = buildMjpgAvi([new Uint8Array(2500)], { width:368, height:368 });
   const gallery = { files:new Map([['MOAKIT.AVI', old]]), hiddenListings:1, noReadback:true };
-  const {name} = await uploadExpression(transferringBadge(old, undefined, gallery).device,
+  const {name, cleanupIncomplete, removed} = await uploadExpression(transferringBadge(old, undefined, gallery).device,
     () => old, () => {}, new AbortController().signal);
   assert.equal(gallery.hiddenListings, 0);
   assert.deepEqual(gallery.files.get(name), old);
+  assert.deepEqual(gallery.files.get('MOAKIT.AVI'), old);
+  assert.equal(removed, 0);
+  assert.equal(cleanupIncomplete, true);
 });
 
 test('when directory browsing is unavailable only a matching readback confirms the picture', async () => {

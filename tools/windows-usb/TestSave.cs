@@ -1,4 +1,4 @@
-// Pass a weather and a different preset AVI exported from the browser.
+// Pass two different studio AVIs, including programs with speech.
 using System;
 using System.IO;
 
@@ -8,7 +8,9 @@ static class TestSave {
         byte[] weather=StudioFile.Load(args[0]),preset=StudioFile.Load(args[1]);
         Check(StudioFile.Recognized(weather) && StudioFile.Recognized(preset) && !StudioFile.Same(weather,preset));
         var broken=(byte[])weather.Clone();
-        broken[broken.Length-520]^=1;
+        // The idx1 chunk moves with the number of video and audio packets.
+        int index = 5742 + (int)BitConverter.ToUInt32(broken,5738);
+        broken[index]^=1;
         Check(!StudioFile.Recognized(broken));
         string root=Directory.CreateDirectory(Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString("N"))).FullName;
         try {
@@ -36,7 +38,7 @@ static class TestSave {
             Console.WriteLine(StudioFile.Save(bag,weather,true,ok));
             Check(File.ReadAllText(mine)=="mine" && Directory.GetFiles(bag).Length==2 && !File.Exists(old));
             Check(StudioFile.Same(File.ReadAllBytes(Path.Combine(bag,"MOAKIT4.AVI")),weather));
-            Console.WriteLine("PASS: valid weather and preset, corrupt input, wrong folder, two disconnects, opt out, cleanup, personal file");
+            Console.WriteLine("PASS: two studio videos, corrupt input, wrong folder, two disconnects, opt out, cleanup, personal file");
         } finally { Directory.Delete(root,true); }
     }
 }

@@ -7,6 +7,7 @@ const services = [uuid('00'), 0xfd00, 0xae00];
 const stageTimeout = 18000;
 const approvalTimeout = 30000;
 const activityTimeout = 240000;
+const firstRequestTimeout = 12000;
 const requestTimeout = 60000;
 const saveTimeout = 90000;
 const payloadSizes = [244, 128, 64, 32, 20];
@@ -151,10 +152,14 @@ async function authenticate(characteristic, deviceId, signal, setReceiver) {
   } finally { setReceiver(null); }
 }
 
-// Only a data-phase link failure before naming or possible commit can restart.
+// Only a link failure after authorization and before any possible commit can restart.
 class InterruptedTransfer extends Error {
-  constructor(percent, cause, useSmallWrites) {
-    super('블루투스 전송이 ' + percent + '%에서 끊겼어요. 배지를 가까이 두고 다시 보내 주세요.', { cause });
+  constructor(percent, cause, useSmallWrites, setup) {
+    const waiting = setup && !percent;
+    super(waiting
+      ? '배지에서 응답이 없어요. ' + setup.label + ' (' + setup.code + '). USB 케이블을 빼고 배지를 다시 켠 뒤 보내 주세요.'
+      : '블루투스 전송이 ' + percent + '%에서 끊겼어요. 배지를 가까이 두고 다시 보내 주세요.', { cause });
+    this.setup = waiting ? setup : null;
     this.useSmallWrites = useSmallWrites;
   }
 }
@@ -186,6 +191,8 @@ async function updateArtwork(device, makeMedia, onStage, signal) {
     if (rejectedFile) {
       transfer.names = mediaFileNames();
       onStage('받은 데이터가 달라서 키링이 저장을 중단했어요. 작은 단위로 한 번 다시 보내요');
+    } else if (error.setup) {
+      onStage('첫 전송을 시작하지 못했어요 (' + error.setup.code + '). 같은 배지에 한 번 다시 연결해요');
     } else {
       onStage('중간에 연결이 끊겼어요. 같은 키링에 다시 연결해서 필요한 부분을 보내요');
     }
@@ -313,11 +320,20 @@ async function transferOnce(device, makeMedia, onStage, externalSignal, transfer
     if (signal.aborted) throw signal.reason;
     onStage('배지 인증 중');
     await authenticate(mediaWrite, device.id || 'E01', signal, (fn) => { receiveAuth = fn; });
-    onStage('그림 전송 중', 0);
-    let lastPercent = 0, writingData = false, naming = false;
+    // File control, directory listing and transfer share one RCSP link. Avoid
+    // reusing the same request ID for two consecutive storage commands.
+    let seq = 0, setup = null;
+    const nextSequence = () => seq++ & 255;
+    let lastPercent = 0, writingData = false, sentBytes = 0, naming = false;
+    function onSetup(code, label) {
+      setup = {code, label};
+      onStage(label + ' · ' + code);
+      markProgress();
+    }
     const started = performance.now();
     markProgress();
     const gallery = createGallery({
+      nextSequence,
       write: b => writeBytes(mediaWrite, b, signal),
       take: (match, milliseconds) => media.take(match, milliseconds),
       connected: () => !signal.aborted && device.gatt.connected,
@@ -327,26 +343,45 @@ async function transferOnce(device, makeMedia, onStage, externalSignal, transfer
     }, device.id);
     let finalName;
     try {
-      finalName = await sendFile({
-        write: (b) => writeBytes(mediaWrite, b, signal),
-        inspectGallery: handle => gallery.inspect(handle),
-        writeData: (bytes) => { writingData = true; return payload.write(bytes); },
-        onNewBytes: markProgress,
-        onNaming: () => { naming = true; },
-        take: (match) => media.take(match, naming || lastPercent === 100 ? saveTimeout : requestTimeout)
-      }, file, (percent) => {
+      const report = percent => {
         if (percent <= lastPercent) return;
         lastPercent = percent;
         onStage(percent === 100 ? '배지의 저장 확인을 기다리는 중' : '그림 전송 중', percent);
-      }, transfer.names, transfer.checkpoint);
+      };
+      finalName = await sendFile({
+        nextSequence, onSetup,
+        write: (b) => writeBytes(mediaWrite, b, signal),
+        inspectGallery: handle => gallery.inspect(handle),
+        writeData: (bytes) => {
+          if (!writingData) onSetup('W01', '첫 데이터 보내는 중');
+          writingData = true;
+          return payload.write(bytes);
+        },
+        onNewBytes: (count, total) => {
+          if (!sentBytes) onStage('전송 시작 · ' + Math.ceil(total/1024) + ' KB');
+          sentBytes = count;
+          report(Math.floor(100 * count / total));
+          markProgress();
+        },
+        onNaming: () => { naming = true; },
+        take: (match) => media.take(match, naming || sentBytes === file.byteLength ? saveTimeout : sentBytes ? requestTimeout : firstRequestTimeout)
+      }, file, report, transfer.names, transfer.checkpoint);
     } catch (error) {
       const linkInterrupted = error.name === 'NetworkError' || error.name === 'TimeoutError' || !device.gatt.connected;
-      if (externalSignal.aborted || !linkInterrupted) throw error;
-      if (naming || lastPercent === 100) {
+      if (externalSignal.aborted) throw error;
+      if (!linkInterrupted) {
+        if (setup && !sentBytes && error.name === 'Error' && !(error instanceof FileChecksumError)) {
+          throw new Error(error.message + ' (' + setup.code + ')', {cause:error});
+        }
+        throw error;
+      }
+      if (naming || sentBytes === file.byteLength || lastPercent === 100) {
         throw new Error('키링의 마지막 저장 응답을 받지 못했어요. 키링 앨범에서 방금 보낸 표정을 확인해 주세요.', { cause: error });
       }
-      if (!writingData) throw error;
-      throw new InterruptedTransfer(lastPercent, error, payload.triedLargeWrite);
+      // Re-open the link once for a lost setup response too. Do not retry
+      // explicit refusals, user cancellation, or ambiguous final saves.
+      if (!setup) throw error;
+      throw new InterruptedTransfer(lastPercent, error, !sentBytes || payload.triedLargeWrite, setup);
     }
     const elapsedMs = performance.now() - started;
     onStage('키링 앨범에서 ' + finalName + ' 저장을 확인하는 중', 100);

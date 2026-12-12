@@ -1,6 +1,6 @@
 import { brand } from './relay/visuals.mjs';
 import { chooseBadge, uploadExpression } from './bluetooth.mjs';
-import { drawSequenceFrame, encodeExpression, paint, phases } from './media.mjs';
+import { drawSequenceFrame, encodeExpression, paint, phases, weatherMovie } from './media.mjs';
 import { glowFrames, glowFps } from './glow.mjs';
 import { saveExpressionToDrive } from './usb.mjs';
 import { createBadgeEditor } from './blocks.mjs';
@@ -78,7 +78,7 @@ const canSaveToDrive = window.isSecureContext &&
   (typeof window.showDirectoryPicker === 'function' || typeof window.showSaveFilePicker === 'function');
 el('usb-save').hidden = !canSaveToDrive;
 const platform = navigator.userAgentData?.platform || navigator.platform || navigator.userAgent;
-el('usb-autoplay').hidden = !/Windows|^Win(32|64)/i.test(platform);
+el('usb-wait').hidden = el('usb-autoplay').hidden = !/Windows|^Win(32|64)/i.test(platform);
 const apple = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 
 // The hash stays in the URL fragment. The read-only verifier never needs
@@ -126,6 +126,10 @@ function enable() {
   el('run-code').disabled = !editor || micBusy || Boolean(operation);
   el('code-panel').inert = Boolean(operation);
   el('weather-download').disabled = mode !== 'weather' || !ready || Boolean(operation);
+  el('file-download').disabled = !ready || loading || micBusy || Boolean(operation);
+  el('file-download').hidden = mode === 'weather';
+  el('usb-guide').textContent = (mode === 'weather' ? '‘날씨 영상 다운로드’로 ' : '') +
+    '영상을 먼저 받아요. ZIP을 풀고 MOAKIT-USB에서 영상을 고른 뒤 ‘연결 대기’를 눌러요. 배지를 꽂으면 D:\\BAG에 한 번 저장해요.';
 }
 function display(force=false) {
   if (mode === 'code') {
@@ -167,7 +171,11 @@ function previewTitle() {
 function controlsChanged() {
   origin=performance.now(); lastPhase=-1;
   el('progress').hidden=true;
-  const connectHint = compact ? (canSaveToDrive?'USB 저장은 키링의 BAG 폴더를 선택해요.':'') : canSaveToDrive
+  if (mode === 'weather' && weather.value) {
+    if (capable) weatherMovie(weather.value, true);
+    weatherMovie(weather.value);
+  }
+  const connectHint = mode === 'weather' && capable ? '블루투스로 보낼 때는 USB 케이블을 빼고 배지를 켜 주세요.' : compact ? (canSaveToDrive?'USB 저장은 키링의 BAG 폴더를 선택해요.':'') : canSaveToDrive
     ? 'USB로 연결했다면 ‘USB 드라이브에 저장’을 누르고 키링의 BAG 폴더를 선택해 주세요.'
     : '키링에서 블루투스 연결 화면을 열고 보내 주세요.';
   if (mode === 'weather' && !weather.value) status('날씨를 받아 오면 키링에 보낼 수 있어요.');
@@ -294,8 +302,8 @@ function showStage(label, percent) {
   if (percent!==undefined) el('progress').value=percent;
   status(label+(percent===undefined?'…':' · '+percent+'%'));
 }
-el('weather-download').addEventListener('click', async () => {
-  if (mode !== 'weather' || operation || el('weather-download').disabled) return;
+async function downloadMovie(event) {
+  if (operation || event.currentTarget.disabled) return;
   let design;
   try { design = selection(); } catch (error) { status(error.message, true); return; }
   const controller = new AbortController();
@@ -303,8 +311,10 @@ el('weather-download').addEventListener('click', async () => {
   el('controls').disabled = true;
   enable();
   try {
-    status('온도와 습도를 키링용 날씨 영상에 담고 있어요.');
-    const bytes = await encodeExpression(design, {width:368, height:368}, controller.signal);
+    status('저장할 영상을 준비하고 있어요.');
+    if (mode === 'code') { stopCode(); recorder?.stopListening(); }
+    const bytes = design.weather ? await weatherMovie(design.weather)
+      : await encodeExpression(design, {width:368, height:368}, controller.signal, () => status(voiceLoadMessage));
     controller.signal.throwIfAborted();
     const url = URL.createObjectURL(new Blob([bytes], {type:'video/x-msvideo'}));
     const link = document.createElement('a');
@@ -314,10 +324,12 @@ el('weather-download').addEventListener('click', async () => {
     link.click();
     link.remove();
     setTimeout(() => URL.revokeObjectURL(url), 60000);
-    status(design.weather.city + ' 날씨 영상 다운로드를 시작했어요. 파일 이름은 ' + link.download + '예요.');
+    status((design.weather ? design.weather.city + ' 날씨' : '키링') + ' 영상 다운로드를 시작했어요. ' + link.download + ' 파일을 확인하세요.');
   } catch (error) { status(error.message, true); }
   finally { operation = null; el('controls').disabled = false; enable(); }
-});
+}
+el('weather-download').addEventListener('click', downloadMovie);
+el('file-download').addEventListener('click', downloadMovie);
 el('send').addEventListener('click',async()=>{
   if (operation || el('send').disabled) return;
   let design;
@@ -332,7 +344,7 @@ el('send').addEventListener('click',async()=>{
     keepScreenOn(controller.signal);
     let sent;
     const prepare = async (size, signal) => {
-      sent=await encodeExpression(design, {
+      sent=design.weather ? await weatherMovie(design.weather,true,size) : await encodeExpression(design, {
         ...size, jpegQuality: design.image ? 0.78 : 0.58
       }, signal, () => status(voiceLoadMessage));
       return sent;
@@ -356,7 +368,7 @@ el('send').addEventListener('click',async()=>{
     operation=null;el('controls').disabled=false;el('cancel').hidden=true;el('progress').hidden=true;enable();
   }
 });
-el('cancel').addEventListener('click',()=>operation?.abort(new Error('전송을 취소했어요.')));
+el('cancel').addEventListener('click',()=>operation?.abort(new DOMException('전송을 취소했어요.', 'AbortError')));
 el('usb-save').addEventListener('click', async () => {
   if (operation || el('usb-save').disabled) return;
   let design;
@@ -369,6 +381,8 @@ el('usb-save').addEventListener('click', async () => {
   enable();
   try {
     status('키링 USB 드라이브의 BAG 폴더를 선택해 주세요.');
+    el('cancel').hidden=false;
+    keepScreenOn(controller.signal);
     const { name, removed, cleanupIncomplete, filePickerOnly, bytes } =
       await saveExpressionToDrive(design, controller.signal, showStage);
     let result = name + ' 저장 완료. ';
@@ -379,13 +393,15 @@ el('usb-save').addEventListener('click', async () => {
     status(result);
     await offerCheck(bytes);
   } catch (err) {
-    if (err.name === 'AbortError') status('USB 저장을 취소했어요.');
+    if (err.name === 'AbortError' || controller.signal.aborted) status('USB 저장을 취소했어요.');
     else if (err.name === 'NotAllowedError' || err.name === 'SecurityError') {
       status('선택한 위치에 쓸 수 없어요. 키링 드라이브의 BAG 폴더를 선택하고 저장을 허용해 주세요.', true);
     } else if (err instanceof DOMException) {
       status('파일 저장을 마치지 못했어요. USB 연결과 남은 공간을 확인해 주세요.', true);
     } else status(err.message || 'USB 저장을 마치지 못했어요.', true);
   } finally {
+    controller.abort();
+    el('cancel').hidden=true;
     operation = null;
     el('controls').disabled = false;
     enable();

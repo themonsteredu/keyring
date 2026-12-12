@@ -96,9 +96,9 @@ header nav a{font-size:.88rem;color:var(--muted);font-weight:550}
   header nav{gap:10px}.tabs button{font-size:.93rem}
 }
 
-#usb-autoplay{margin-top:12px;color:var(--muted);font-size:.93rem}
-#usb-autoplay summary{cursor:pointer;width:fit-content}
-#usb-autoplay p{margin:8px 0;line-height:1.5}
+#usb-autoplay,#usb-wait{margin-top:12px;color:var(--muted);font-size:.93rem}
+#usb-autoplay summary,#usb-wait summary{cursor:pointer;width:fit-content}
+#usb-autoplay p,#usb-wait p{margin:8px 0;line-height:1.5}
 #usb-autoplay a{color:var(--green);text-decoration:underline}
 
 #weather-panel>label{display:block;margin-bottom:7px;font-weight:700}
@@ -160,3 +160,8 @@ body .layout .preview,body:has(#weather-tab[aria-pressed=true]) .layout .preview
 }
 
 #check-saved:not([hidden]){display:inline-flex;align-items:center;min-height:40px;color:#234bb9;font-size:.96rem;font-weight:600;text-underline-offset:3px}
+
+#usb-wait summary{color:#324fa9;font-weight:600}
+.wait-tools{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.wait-tools :is(a,button){background:#eef3ff;padding:10px 12px;border-radius:10px;color:#274bb6;border:1px solid #dce5fa;font:inherit;font-weight:600;text-decoration:none}
+.wait-tools :is(a,button):hover{background:#e2ebff}

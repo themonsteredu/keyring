@@ -119,3 +119,38 @@ test('USB replaces the last work, migrates old studio videos and preserves unrel
   });
   expect(files).toEqual({names:['M1111111.AVI','MOAKIT.AVI','PHOTO.AVI'],changed:true});
 });
+
+test('a lost readback reopens the original file without a second write',async({page})=>{
+  await page.addInitScript(()=>{
+    window.closes=0;
+    window.showDirectoryPicker=async()=>{
+      const bag=await (await navigator.storage.getDirectory()).getDirectoryHandle('BAG',{create:true});
+      return {name:'BAG', values:()=>bag.values(), async getFileHandle(name,opt) {
+        const h=await bag.getFileHandle(name,opt);
+        return {name:h.name,async createWritable(){
+          const w=await h.createWritable();
+          return {write:b=>w.write(b),abort:()=>w.abort(),async close(){await w.close(); window.closes++;}};
+        },async getFile(){throw new DOMException('Offline after close','NotFoundError');}};
+      }};
+    };
+  });
+  await page.goto('/badge/studio/');
+  await page.click('#preset-tab');
+  await page.click('#usb-save');
+  await expect(page.locator('#status')).toContainText('저장 완료');
+  expect(await page.evaluate(()=>window.closes)).toBe(1);
+});
+
+test('Windows helper and local AVI are downloadable before connecting a drive',async({page})=>{
+  await page.addInitScript(()=>Object.defineProperty(navigator,'userAgentData',{configurable:true,value:{platform:'Windows'}}));
+  await page.goto('/badge/studio/');
+  await page.click('#preset-tab');
+  await page.click('#usb-wait summary');
+  for (const [selector,filename] of [['#file-download','MOAKIT.AVI'],['#usb-wait a','MOAKIT-USB.zip']]) {
+    const next=page.waitForEvent('download');
+    await page.click(selector);
+    const saved=await next;
+    expect(saved.suggestedFilename()).toBe(filename);
+    expect(await saved.failure()).toBeNull();
+  }
+});

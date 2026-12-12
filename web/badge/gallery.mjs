@@ -35,7 +35,7 @@ export function createGallery(io, deviceId) {
   const known = previousNames(deviceId);
   let seq = 0, storage, galleryPath, listed = null;
   async function send(op, data) {
-    const id = seq++ & 255;
+    const id = io.nextSequence ? io.nextSequence() : seq++ & 255;
     await io.write(command(op, id, data));
     return id;
   }

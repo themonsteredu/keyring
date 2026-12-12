@@ -193,3 +193,57 @@ test('weather charm artwork can be retried and every sky moves above stationary 
     expect(scene.readingsFixed,scene.kind).toBe(true);
   }
 });
+
+test('radio weather movie is prepared once, loops at native size and retains the right city and data source',async({page})=>{
+  await page.route(forecast,r=>r.fulfill({json:current()}));
+  await page.goto('/badge/studio/?tab=weather');
+  await expect(page.locator('#weather-download')).toBeEnabled();
+  const data=await page.evaluate(async()=>{
+    const {weatherMovie,encodeExpression}=await import('/badge/media.mjs');
+    const {inspectMovie}=await import('/badge/check/avi.mjs');
+    const value={city:'광주',kind:'rain',isDay:true,temperature:'7.5°C',humidity:82};
+    const size={width:368,height:368};
+    const old=await encodeExpression({weather:value},{...size,jpegQuality:.58});
+    const radio=await weatherMovie(value,true);
+    const a=inspectMovie(radio),usb=inspectMovie(await weatherMovie(value));
+    const other=await weatherMovie({...value,humidity:72},true);
+    const small=inspectMovie(await weatherMovie(value,true,{width:240,height:240}));
+    const pic=i=>radio.slice(...a.video[i]);
+    return {old:old.length,bytes:radio.length,same:radio===await weatherMovie(value,true),size:a.width,
+      seconds:a.seconds,frames:a.frames,full:usb.frames,small:small.width,
+      moved:pic(0).some((v,i)=>v!==pic(2)[i]),changed:radio.some((v,i)=>v!==other[i]),credit:new TextDecoder().decode(radio.slice(0,5746)).includes('Open-Meteo')};
+  });
+  expect(data).toMatchObject({same:true,size:368,seconds:2,frames:8,full:32,small:240,moved:true,changed:true,credit:true});
+  expect(data.bytes).toBeLessThan(data.old*.32);
+  if(process.env.NEWS_SHOTS)console.log('Weather radio bytes',data.old,data.bytes);
+});
+
+test('a transient BAG disconnect waits for the chosen folder, writes once and supports cancellation',async({page})=>{
+  await page.addInitScript(()=>{
+    window.available=false;window.writes=0;window.pickers=0;
+    window.showDirectoryPicker=async()=>{
+      window.pickers++;
+      const bag=await (await navigator.storage.getDirectory()).getDirectoryHandle('BAG',{create:true});
+      return {
+        name:'BAG',
+        values(){
+          if(!window.available)throw new DOMException('Disconnected','NotFoundError');
+          return bag.values();
+        },
+        getFileHandle(name,options){if(options?.create)window.writes++;return bag.getFileHandle(name,options);}
+      };
+    };
+  });
+  await page.route(forecast,r=>r.fulfill({json:current()}));
+  await page.goto('/badge/studio/?tab=weather');
+  await page.click('#usb-save');
+  await expect(page.locator('#status')).toContainText('USB 연결 대기');
+  await page.click('#cancel');
+  await expect(page.locator('#status')).toContainText('취소');
+  await page.click('#usb-save');
+  await expect(page.locator('#status')).toContainText('USB 연결 대기');
+  await page.evaluate(()=>{window.available=true;});
+  await expect(page.locator('#status')).toContainText('저장 완료');
+  expect(await page.evaluate(()=>[window.writes,window.pickers])).toEqual([1,2]);
+  await expect(page.locator('#check-saved')).toBeVisible();
+});

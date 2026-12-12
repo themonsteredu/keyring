@@ -147,18 +147,25 @@ export async function encodeExpression(design, { width, height, jpegQuality = 0.
 // One cache per immutable weather reading. Never reuse an earlier city's movie
 // or a file sized for a different display. Failed encodes are retriable.
 const weatherMovies = new WeakMap();
-export function weatherMovie(weather, radio=false, {width=368,height=368}={}) {
+function cachedWeatherMovie(weather, fps, {width=368,height=368}={}) {
   let versions = weatherMovies.get(weather);
   if (!versions) weatherMovies.set(weather, versions=new Map());
-  const key = [width,height,radio].join('/');
+  const key = [width,height,fps].join('/');
   if (!versions.has(key)) {
-    const movie = encodeExpression({weather}, {width,height,weatherFps:radio ? 4 : 0,jpegQuality:radio ? .58 : .78});
+    const movie = encodeExpression({weather}, {width,height,weatherFps:fps,jpegQuality:fps === 2 ? .5 : fps ? .58 : .78});
     versions.set(key,movie);
     movie.catch(()=>versions.delete(key));
   }
   return versions.get(key);
 }
 
+export function weatherMovie(weather, radio=false, size) {
+  return cachedWeatherMovie(weather, radio ? 4 : 0, size);
+}
+
 export function smallerWeatherMovie(weather, size, signal) {
-  return encodeExpression({weather}, {...size,weatherFps:2,jpegQuality:.5}, signal);
+  signal?.throwIfAborted();
+  const movie = cachedWeatherMovie(weather, 2, size);
+  if (!signal) return movie;
+  return movie.then(bytes => { signal.throwIfAborted(); return bytes; });
 }

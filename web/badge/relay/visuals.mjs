@@ -3,6 +3,9 @@ import {stamp,badgeReading,sourceUrl} from '../kma/record.mjs';
 import {prepareWeatherDisplay,drawWeatherFace} from '../weather-face.mjs';
 
 const paths={
+  mic:'M9 5a3 3 0 0 1 6 0v6a3 3 0 0 1-6 0ZM5 10v1a7 7 0 0 0 14 0v-1M12 18v4m-4 0h8',
+  forecast:'M5 19a4 4 0 0 1 0-8 6 6 0 0 1 11.6-1 4.5 4.5 0 1 1 1 9ZM16 5l1-2m2 5 2-1M12 3V2',
+
   mark:'M7 6.5V5a5 5 0 0 1 10 0v1.5 M5.5 7h13a3 3 0 0 1 3 3v9a3 3 0 0 1-3 3h-13a3 3 0 0 1-3-3v-9a3 3 0 0 1 3-3 M8 13h.2m7.6 0h.2 M9 16.5q3 3 6 0',
   arrow:'M4 12h16m-6.5-6.5L20 12l-6.5 6.5',
   back:'M20 12H4m6.5-6.5L4 12l6.5 6.5',
@@ -24,6 +27,9 @@ export function icon(name,size=19){
   const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
   for(const [k,v] of Object.entries({viewBox:'0 0 24 24',width:size,height:size,fill:'none',stroke:'currentColor','stroke-width':name==='mark'?1.9:1.85,'stroke-linecap':'round','stroke-linejoin':'round','aria-hidden':'true'}))svg.setAttribute(k,String(v));
   const shape=document.createElementNS(svg.namespaceURI,'path');shape.setAttribute('d',paths[name]);svg.append(shape);return svg;
+}
+export function careerBrand(){
+  return el('a',{class:'word',href:'/badge/'},el('span',{class:'brand-tile'},icon('forecast',23)),'기상 뉴스룸');
 }
 export function brand(){
   return el('a',{class:'word',href:'/badge/'},el('span',{class:'brand-tile'},icon('mark',23)),'키링 스튜디오');

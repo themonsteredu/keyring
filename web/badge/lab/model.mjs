@@ -39,3 +39,36 @@ export function compile(data,rules){
   }
   return blocks;
 }
+
+// Compare only the 24 on-the-hour readings. These are not the daily extrema
+// of the continuously sampled series. Keep subtraction exact at 0.1 °C.
+export function spread(data){
+  const {low,high}=extremes(data);
+  return Math.round((high-low)*10)/10;
+}
+export function peakHours(data){
+  const {high}=extremes(data);
+  return data.flatMap(([t],i)=>t===high?[i]:[]);
+}
+// Check only the evidence that the exercise asks for. The teacher and the
+// class discuss wording and interpretation. This is not a language grader.
+export function storyProblem(data,{low,high,gap,scope,script}){
+  if(!rangeMatches(data,low,high))return 'RANGE';
+  if(gap!==spread(data))return 'DIFFERENCE';
+  if(scope!=='observed')return 'SCOPE';
+  if(typeof script!=='string'||script.trim().length<10||script.length>160||!/[가-힣]/u.test(script))return 'SCRIPT';
+  const line=script.normalize('NFKC').replace(/\s+/g,'');
+  const temps=[...line.matchAll(/(\d+(?:\.\d+)?)(?:도|°)/g)].map(m=>Number(m[1]));
+  if(!temps.includes(data[high][0]))return 'DEGREE';
+  const times=[...line.matchAll(/(오전|오후)?(\d{1,2})(?:시|:00)/g)].map(([,side,h])=>side?Number(h)%12+(side==='오후'?12:0):Number(h));
+  if(!peakHours(data).some(h=>times.includes(h)))return 'TIME';
+  return null;
+}
+export const feedback={
+  RANGE:'기온 그래프에서 가장 낮은 점과 가장 높은 점을 찾아보세요.',
+  DIFFERENCE:'선택한 두 기온 중 큰 값에서 작은 값을 빼 보세요.',
+  SCOPE:'표의 날짜를 보세요. 다음 날에 대한 예측 자료도 있나요?',
+  SCRIPT:'직접 쓴 문장에 최고 기온과 시각을 넣어 주세요. (10~160자)',
+  DEGREE:'가장 높았던 기온을 숫자와 단위로 적어 주세요. 자료 버튼을 써도 돼요.',
+  TIME:'기온이 가장 높았던 시각을 숫자로 적어 주세요. 자료 버튼을 써도 돼요.'
+};

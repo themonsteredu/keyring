@@ -1,6 +1,6 @@
 import {saved,save} from '../kma/api.mjs';
 import {el} from '../kma/ui.mjs';
-import {brand,tag,icon} from './visuals.mjs';
+import {brand,careerBrand,tag,icon} from './visuals.mjs';
 import {student as originalStudent} from './student.mjs';
 import * as originalTeacher from './teacher.mjs';
 
@@ -11,7 +11,8 @@ export function mount(initial,{call,key,lab=null}){
   const cache=key+'.'+code, draft=saved(cache,{});
   let room=initial,timer,polling=false,busy=false;
   const memo=fields=>{Object.assign(draft,fields);save(cache,draft);};
-  const header=el('header',{class:'topline'},brand());
+  const logo=lab?careerBrand:brand;
+  const header=el('header',{class:'topline'},logo());
   const main=el('main',{id:'room',class:teaching?'board':'activity'});
   const status=el('p',{id:'action-status',role:'status','aria-live':'polite'});
   const sync=el('p',{id:'sync-state',role:'status'});
@@ -27,19 +28,19 @@ export function mount(initial,{call,key,lab=null}){
   for(const sheet of document.querySelectorAll('link[rel=stylesheet]')){
     if(!sheet.href.includes('/relay/')&&!(lab&&sheet.href.includes('/lab/')))sheet.disabled=true;
   }
-  document.title=(teaching?'교사용 수업':'날씨 한 줄의 여행')+' · 키링 스튜디오';
+  document.title=lab?(teaching?'교사용 수업':'진로·직업 체험')+' · 기상 뉴스룸':(teaching?'교사용 수업':'날씨 한 줄의 여행')+' · 키링 스튜디오';
   document.body.className=(lab?'relay lab ':'relay ')+(teaching?'teaching':'learning');
   document.body.replaceChildren(header,main,sync);
 
   function finish(){
     room.closed=true;clearTimeout(timer);save(key,null);save(cache,null);
-    header.replaceChildren(brand());sync.textContent='';
+    header.replaceChildren(logo());sync.textContent='';
     main.replaceChildren(el('section',{class:'finished'},el('h1',{id:'connection-title'},'수업이 종료됐어요'),
       el('a',{href:'/badge/',class:'action'},'첫 화면으로')));
   }
   function view(s){
     if(teaching)return s.stage;
-    if(lab)return lab.view(s);
+    if(lab)return lab.view(s,draft);
     if(s.opened===0)return 'wait';
     if(!s.me.identified)return 'ticket';
     if(!s.me.matched)return 'search';
@@ -51,7 +52,7 @@ export function mount(initial,{call,key,lab=null}){
     if(room.closed)return finish();
     sync.textContent='';note();
     const row=room.report.rows.find(r=>r.id===room.station);
-    const ctx={room,row,draft,memo,send,note,status,view:view(room),move,reset};
+    const ctx={room,row,draft,memo,send,note,status,view:view(room),move,reset,redraw:paint};
     main.querySelector('video')?.pause();
     main.replaceChildren(teaching?teacher(ctx):student(ctx));
     if(lab)lab.afterRender?.(ctx);

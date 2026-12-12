@@ -3,12 +3,14 @@ const fs=require('node:fs/promises');
 test('entrance shows real archival provenance when the official feed cannot be reached, teacher, student and solo entries work',async({page})=>{
  await page.route('**/functions/v1/keyring-kma-lesson',route=>route.abort());
  await page.goto('/badge/');await expect(page.locator('.tag')).toHaveText('보관된 실제 관측표');
+ await expect(page.locator('body')).not.toContainText('키링');
+ await expect(page.locator('#main-question')).toContainText('날씨를 전하는 사람들');
  await expect(page.locator('#teacher-go')).toHaveAttribute('href',/role=teacher&station=156&at=/);
  await page.locator('#station').selectOption('165');await expect(page.locator('#solo-go')).toHaveAttribute('href',/station=165&at=/);
  await expect(page.locator('#record-preview')).toContainText('목포 관측소');
  await page.locator('#join-code').fill('abcdf01');await expect(page.locator('#join-code')).toHaveValue('ABCDF01');
 });
-test('protected two-period lesson runs both films and turns the day into editable expressions for two teams and solo',async({browser})=>{
+test('career exploration and two school news reports precede editable expressions for two teams and solo',async({browser})=>{
  test.skip(process.env.KEYRING_LIVE_CLASS!=='1','Opt in to create a temporary real class');
  test.setTimeout(390000);
  const pin=process.env.KEYRING_TEACHER_PIN;expect(pin?.length).toBe(4);
@@ -39,13 +41,18 @@ test('protected two-period lesson runs both films and turns the day into editabl
      await expect(p.locator('#action-status')).toContainText('낮은',ready);
    }
    await slide(p,'.hour-bar',6);await p.click('#pick-low');
-   await slide(p,'.hour-bar',16);await p.click('#pick-high');await p.click('#compare');
-   await expect(p.locator('#hot')).toBeVisible(ready);
+   await slide(p,'.hour-bar',16);await p.click('#pick-high');await p.fill('#gap','10');await p.click('#compare');
+   await expect(p.locator('#script')).toBeVisible(ready);
+   await p.selectOption('#scope','observed');
    if(wrong){
-     await slide(p,'#hot',23);await p.click('#set-limit');await expect(p.locator('#action-status')).toContainText('4~7',ready);
-     await p.reload();await expect(p.locator('#hot')).toHaveValue('23',ready);
+     await p.fill('#script','오전 아홉 시가 가장 더웠습니다.');await p.click('#publish-script');
+     await expect(p.locator('#action-status')).toContainText('단위');
+     await p.reload();await expect(p.locator('#script')).toHaveValue('오전 아홉 시가 가장 더웠습니다.',ready);
    }
-   await slide(p,'#hot',28);await expect(p.locator('#hour-count')).toHaveText('7회');await p.click('#set-limit');
+   await p.fill('#script','광주에서는 16시에 30.7도로 가장 더웠습니다. 아침 6시보다 10도 높았습니다.');
+   await p.click('#publish-script');
+   await expect(p.locator('#practice')).toBeVisible(ready);await p.click('#practice');await p.click('#practice');
+   await expect(p.locator('body')).not.toContainText('키링');
  }
  async function play(p){
    await expect(p.locator('#play-day')).toBeVisible(ready);
@@ -76,11 +83,13 @@ test('protected two-period lesson runs both films and turns the day into editabl
        await video.evaluate(v=>v.pause());
      }
      if(i===3||i===6)await teacher.click('#reveal');
-     if(i===4){await teacher.click('#simulate-link');await expect(teacher.locator('.current')).toHaveCount(2);await teacher.click('#simulate-link');await expect(teacher.locator('.current')).toHaveCount(3);}
+     if(i===4){await teacher.click('#simulate-link');await expect(teacher.locator('.forecast-evidence')).toContainText('위성');
+       await teacher.click('#simulate-link');await expect(teacher.locator('.forecast-evidence')).toContainText('바람');}
    }
    await expect(two.locator('.task.wait')).toBeVisible();await forward(7);
    await Promise.all([solve(one,true),solve(two)]);
-   await expect(one.locator('.pause')).toBeVisible(ready);await forward(8);
+   await expect(one.locator('.pause')).toBeVisible(ready);
+   await expect(teacher.locator('#groups summary')).toContainText('원고 완성 2',ready);await forward(8);
    await teacher.reload();await access(pin);
    await expect(teacher.locator('#room-code')).toHaveText(room.code,ready);await expect(teacher.locator('.topic-8')).toBeVisible(ready);
    await forward(9);await Promise.all([play(one),play(two)]);
@@ -101,7 +110,7 @@ test('protected two-period lesson runs both films and turns the day into editabl
    await teacher.locator('#activity-back').click();await access(pin);
    await expect(teacher.locator('#room-code')).toHaveText(room.code,ready);
    await forward(11);
-   await solo.goto('/badge/solo/?station=156');await solve(solo);await play(solo);
+   await solo.goto('/badge/solo/?station=156');await expect(solo.locator('#start-career')).toBeVisible(ready);await solo.click('#start-career');await solve(solo);await solo.click('#part-two');await play(solo);
    await expect(solo.locator('#decorate')).toBeVisible(ready);
    for(const p of [teacher,one,two,solo])expect(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
  }finally{

@@ -1,22 +1,40 @@
 import {el} from '../kma/ui.mjs';
 import {save} from '../kma/api.mjs';
-import {badge,icon,tag,pill,studioURL} from '../relay/visuals.mjs';
+import {icon,tag,pill,studioURL} from '../relay/visuals.mjs';
 import {historyChart} from './graph.mjs';
-import {stations,day,hh,extremes,hours,defaults,active,outcomes,transitions,compile} from './model.mjs';
+import {stations,day,hh,extremes,defaults,active,outcomes,transitions,compile,rangeMatches,spread,peakHours,storyProblem,feedback} from './model.mjs';
 import {feelings} from '../phrases.mjs';
 import {drawGlow} from '../glow.mjs';
+import {careerCards,film,roughDraft} from './careers.mjs';
 
 const wait=text=>el('p',{class:'waiting'},icon('time',18),text);
-export function view(room){
-  if(!room.opened)return 'intro';
+const dateLabel=day.replaceAll('-','.');
+export function view(room,draft={}){
+  if(!room.opened||(room.role==='solo'&&!draft.started&&!room.me.identified))return 'intro';
   if(!room.me.identified)return 'range';
-  if(!room.me.matched)return 'limit';
-  if(room.opened<2)return 'pause';
+  if(!room.me.matched||draft.editing)return 'news';
+  if(room.opened<2||(room.role==='solo'&&!draft.partTwo&&!room.me.receipt))return 'pause';
   return room.opened<3||!room.me.receipt?'experiment':'decorate';
+}
+function introduction({room,draft,memo,redraw,status}){
+  const solo=room.role==='solo';
+  const media=el('div',{class:'solo-films'});
+  if(solo){
+    const player=el('div',{});
+    const buttons=['네 직업 알아보기','원고 검토 시범'].map((label,n)=>el('button',{type:'button',class:'text-link',onclick:()=>{
+      const active=player.dataset.index===String(n);
+      player.querySelector('video')?.pause();player.replaceChildren();player.dataset.index=active?'':String(n);
+      if(!active)player.append(film(n?'newsroom':'careers',label));
+    }},icon('play',18),label));
+    media.append(el('div',{},...buttons),player);
+  }
+  return el('section',{class:'task wait briefing'},tag('eyebrow','PART 1  ·  직업 탐색'),el('h1',{},'날씨 뉴스를 만드는 사람들'),
+    careerCards({selected:draft.job??-1,pick:job=>memo({job})}),media,
+    solo?pill('직무 체험 시작',()=>{memo({started:true});redraw();},{id:'start-career'}):wait('선생님이 활동을 열면 시작해요.'),status);
 }
 function range(ctx){
   const {room,draft,memo,note,send}=ctx;
-  const graph=historyChart(room.station,{initial:draft.hour??9,onPick:hour=>memo({hour})});
+  const graph=historyChart(room.station,{initial:draft.hour??12,onPick:hour=>memo({hour})});
   const data=stations[room.station];
   const actions=el('div',{class:'extreme-actions'});
   function marker(key,label){
@@ -30,41 +48,87 @@ function range(ctx){
     refresh();return b;
   }
   actions.append(marker('low','최저 기온'),marker('high','최고 기온'));
+  const gap=el('input',{type:'number',id:'gap',min:0,max:60,step:.1,inputmode:'decimal',value:draft.gap??'',placeholder:'?',oninput:()=>{memo({gap:gap.value});note();}});
   const submit=()=>{
-    if(![draft.low,draft.high].every(Number.isInteger))return note('그래프에서 시각을 고른 뒤 해당 칸을 눌러요.',true);
+    if(![draft.low,draft.high].every(Number.isInteger))return note('그래프에서 시각을 고른 뒤 해당 칸에 담아요.',true);
+    if(!rangeMatches(data,draft.low,draft.high))return note(feedback.RANGE,true);
+    if(!gap.value||Number(gap.value)!==spread(data))return note(feedback.DIFFERENCE,true);
     send('range',{low:draft.low,high:draft.high});
   };
-  return [graph.panel,el('div',{class:'challenge'},tag('eyebrow','1차시  ·  자료 탐구'),
-    el('h1',{},'가장 선선한 때와 더운 때를 찾아요'),el('p',{},'그래프에서 시각을 고르고 아래 칸에 담아요.'),actions,
-    pill('두 시각 비교하기',submit,{id:'compare'}))];
+  return [graph.panel,el('div',{class:'challenge'},tag('eyebrow','PART 1  ·  기상 데이터 분석가'),
+    el('h1',{},'정오가 가장 더웠을까요?'),el('p',{},'24개 기록에서 두 시각을 골라 아래 칸에 담아요.'),actions,
+    el('label',{class:'gap-row',for:'gap'},tag('','두 기온의 차'),gap,'°C'),
+    pill('분석 결과 확인',submit,{id:'compare'}))];
 }
-function threshold(ctx){
-  const {room,draft,memo,note,send,view}=ctx;
+function byline(ctx){
+  return dateLabel+'  ·  '+ctx.row.station+' 관측소';
+}
+function newsroom(ctx){
+  const {room,draft,memo,note,send}=ctx;
   const data=stations[room.station];
-  const {low,high}=extremes(data),lo=draft.low??data.findIndex(r=>r[0]===low),hi=draft.high??data.findIndex(r=>r[0]===high);
-  const graph=historyChart(room.station,{initial:hi,allowHumidity:false});
-  const count=el('output',{class:'display',id:'hour-count'}),value=el('output',{class:'display'});
-  const cut=el('input',{type:'range',min:Math.floor(low),max:Math.ceil(high),step:.5,value:draft.hot??Math.round((low+high)/2),
-    id:'hot',disabled:view==='pause','aria-label':'분홍 눈이 켜질 최저 기온',oninput:()=>{memo({hot:Number(cut.value)});update();note();}});
-  function update(){
-    graph.cut(Number(cut.value));value.textContent=cut.value+'°C 이상';
-    count.textContent=hours(data,Number(cut.value))+'회';
-  }
-  const submit=()=>{
-    const hot=Number(cut.value);memo({hot});
-    send('limit',{hot});
+  const {low,high}=extremes(data);
+  const lo=draft.low??data.findIndex(r=>r[0]===low),hi=draft.high??data.findIndex(r=>r[0]===high);
+  const peak=peakHours(data);
+  const evidence=[[lo,'최저'],[12,'정오'],...peak.map(h=>[h,'최고'])];
+  const facts=el('section',{class:'history proof'},
+    tag('eyebrow','학교 방송부  ·  AI 초안 예시'),el('p',{class:'quote display'},roughDraft),
+    el('strong',{},byline(ctx)),el('div',{class:'fact-list'},...evidence.map(([h,label])=>
+      el('div',{},tag('',label),tag('',hh(h)),el('b',{},data[h][0]+'°C'),tag('',data[h][1]+'%')))),
+    el('div',{class:'gap-result'},'두 기온의 차',el('b',{},spread(data)+'°C')));
+  const scope=el('select',{id:'scope',onchange:()=>{memo({scope:scope.value});note();}},
+    new Option('자료로 확인할 수 있는 내용',''),new Option('다음 날 날씨까지','forecast'),new Option('이날 관측한 날씨만','observed'));
+  scope.value=draft.scope??'';
+  const script=el('textarea',{id:'script',maxlength:160,rows:4,placeholder:'친구들이 들을 방송 문장을 써 보세요.',oninput:()=>{memo({script:script.value});note();}},draft.script??'');
+  const add=text=>{
+    if(script.value.length+text.length>160)return note('160자 이내로 줄여 주세요.',true);
+    script.setRangeText(text,script.selectionStart,script.selectionEnd,'end');script.focus();
+    memo({script:script.value});note();
   };
-  update();
-  const compare=el('div',{class:'comparison'},...[[lo,'최저'],[hi,'최고']].map(([h,label])=>
-    el('div',{},tag('',label+'  '+hh(h)),el('b',{class:'display'},data[h][0]+'°C · '+data[h][1]+'%'))));
-  return [graph.panel,el('div',{class:'challenge'},tag('eyebrow','1차시  ·  기준 설계'),
-    el('h1',{},view==='pause'?'나의 기준을 정했어요':'분홍 눈을 4~7번만 켜려면?'),compare,
-    el('div',{class:'cut'},el('div',{},value,count),cut),
-    view==='pause'?wait('2차시가 열리면 실험을 시작해요'):pill('이 기준으로 실험하기',submit,{id:'set-limit'}))];
+  const clips=el('div',{class:'fact-chips'},...[...peak.map(h=>h+'시'),high+'도',spread(data)+'도 차이'].map(text=>
+    el('button',{type:'button',onclick:()=>add(text),'aria-label':text+' 넣기'},'+ '+text)));
+  const submit=()=>{
+    if(!scope.value)return note('이 표로 확인할 수 있는 내용을 골라 주세요.',true);
+    const value=script.value.trim();
+    const problem=storyProblem(data,{low:lo,high:hi,gap:spread(data),scope:scope.value,script:value});
+    if(problem)return note(feedback[problem],true);
+    // Only the completed milestone goes to the classroom. The edited script
+    // stays in this team's tab for rehearsal and projection.
+    send('read',{station:room.station,meaning:scope.value},()=>memo({editing:false,script:value,scope:scope.value,partTwo:false}));
+  };
+  return [facts,el('div',{class:'challenge script-editor'},tag('eyebrow','PART 1  ·  기상캐스터'),
+    el('h1',{},'20초 뉴스로 고쳐 써요'),el('label',{for:'scope'},'이 표로 어디까지 알 수 있나요?'),scope,
+    el('label',{for:'script'},'가장 더웠던 시각과 기온을 넣어 주세요.'),script,clips,
+    pill('방송 원고 완성',submit,{id:'publish-script'}))];
+}
+function rehearsal(ctx){
+  const {draft,room,memo,redraw}=ctx;
+  const clock=el('output',{id:'countdown',class:'display'},'20초');
+  let timer;
+  function stop(label){
+    clearInterval(timer);timer=null;
+    run.textContent=label;stage.classList.remove('on-air');
+  }
+  const run=el('button',{type:'button',class:'action',id:'practice',onclick:()=>{
+    if(timer){stop('다시 연습');clock.textContent='20초';return;}
+    const end=performance.now()+20000;
+    run.textContent='멈추기';clock.textContent='20초';stage.classList.add('on-air');
+    timer=setInterval(()=>{
+      if(!clock.isConnected)return clearInterval(timer);
+      const left=Math.max(0,Math.ceil((end-performance.now())/1000));
+      clock.textContent=left+'초';
+      if(left===0)stop('다시 연습');
+    },200);
+  }},'방송 연습');
+  const edit=el('button',{type:'button',class:'text-link',id:'edit-story',onclick:()=>{memo({editing:true});redraw();}},icon('pencil',17),'원고 수정');
+  const stage=el('section',{class:'prompter'},el('div',{class:'studio-line'},icon('mic'),byline(ctx),clock),
+    el('p',{id:'final-script',class:'display'},draft.script||'관측 자료를 바탕으로 원고를 작성해 주세요.'),el('div',{class:'rehearse'},run,edit));
+  return [stage,el('div',{class:'challenge reflection-panel'},tag('eyebrow','PART 1  ·  직업 돌아보기'),el('h1',{},'어떤 일이 나와 맞았나요?'),
+    careerCards({selected:draft.reflect??-1,pick:reflect=>memo({reflect}),reflect:true}),
+    room.role==='solo'||room.opened>=2?pill('Part 2 시작',()=>{memo({partTwo:true});redraw();},{id:'part-two'}):wait('선생님이 2차시를 열면 이어서 활동해요.'))];
 }
 function experiment(ctx){
   const {room,draft,memo,note,send,view}=ctx;
-  const data=stations[room.station],rules=structuredClone(draft.rules||defaults(data,draft.hot));
+  const data=stations[room.station],rules=structuredClone(draft.rules||defaults(data,draft.hot??extremes(data).high));
   const face=el('canvas',{width:368,height:368,'aria-label':'표정 미리보기'});
   const preview=el('div',{class:'preview-face'},face);
   const time=tag('display',''),reading=tag('display',''),reason=tag('reason','');
@@ -137,7 +201,7 @@ function experiment(ctx){
       const mood=el('select',{'aria-label':key+' 표정',onchange:()=>{rules.faces[key]=mood.value;edit();}},
         ...Object.entries(feelings).map(([v,f])=>new Option(f.label,v)));
       mood.value=rules.faces[key];
-      const input=key==='normal'?null:el('input',{type:'number',id:'rule-'+key,step:key==='wet'?1:.5,min:0,max:key==='wet'?100:50,
+      const input=key==='normal'?null:el('input',{type:'number',id:'rule-'+key,step:key==='wet'?1:.1,min:0,max:key==='wet'?100:50,
         value:rules[key],'aria-label':key+' 기준',onchange:()=>{
           if(input.value===''||!input.validity.valid){input.value=rules[key];return note('기준값의 범위를 확인해요.',true);}
           rules[key]=Number(input.value);edit();
@@ -149,14 +213,14 @@ function experiment(ctx){
   lines();refresh();
   return [el('div',{class:'player'},tag('eyebrow',ctx.row.station+'  ·  '+day.replaceAll('-','.')),preview,
     el('div',{class:'simulation'},time,reading),reason,bars,move,run),
-    el('div',{class:'challenge'},tag('eyebrow','2차시  ·  조건 실험'),el('h1',{},'어떤 표정이 먼저 나올까요?'),
+    el('div',{class:'challenge'},tag('eyebrow','PART 2  ·  날씨 키링 코딩'),el('h1',{},'어떤 표정이 먼저 나올까요?'),
+      draft.script?el('details',{class:'recall'},el('summary',{},'우리 모둠의 방송 원고'),el('p',{},draft.script)):null,
       priority,fields,result,use,studio,waiting)];
 }
 export function student(ctx){
-  const {row,view,status,room}=ctx;
-  if(view==='intro')return el('section',{class:'task wait'},tag('eyebrow','오늘의 질문'),el('h1',{},'키링이 직접 기온을 잴까요?'),
-    el('div',{class:'ring-stage'},badge(row)),wait('선생님과 함께 생각해 보세요.'),status);
-  const panels=view==='range'?range(ctx):['limit','pause'].includes(view)?threshold(ctx):experiment(ctx);
+  const {view,status,room}=ctx;
+  if(view==='intro')return introduction(ctx);
+  const panels=({range,news:newsroom,pause:rehearsal,experiment,decorate:experiment})[view](ctx);
   return el('section',{class:'activity-card '+view},...panels,status,room.role==='solo'?el('button',{type:'button',id:'restart',class:'text-link',
     onclick:()=>{if(confirm('내 활동을 처음부터 다시 할까요?'))ctx.reset();}},icon('refresh',15),'다시 하기'):null);
 }

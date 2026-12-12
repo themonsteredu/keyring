@@ -26,7 +26,12 @@ test('teacher entry is gated, seven screens fit a laptop and student access open
     await page.locator('.coach summary').click();await expect(page.locator('.cue p')).toHaveCount(2);
     await page.locator('.coach summary').click();
     if(i===2||i===5)await expect(page.locator('video')).toHaveAttribute('src',/\.mp4/);
-    if(i===6){await page.click('#reveal');await expect(page.locator('.eyes-result canvas')).toHaveCount(2);}
+    await expect(page.locator('.lesson-slide')).not.toContainText(/키링|분홍 눈|꾸미기/);
+    if(i===0){
+      await expect(page.locator('.job-list button')).toHaveCount(4);
+      await page.locator('[data-role=mic]').click();await expect(page.locator('.job-detail')).toContainText('표현력');
+    }
+    if(i===6){await page.click('#reveal');await expect(page.locator('.reveal')).toContainText('원고 수정');}
     expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
     await page.keyboard.press('ArrowRight');
   }
@@ -42,15 +47,34 @@ test('phone day challenge maps selected conditions into editable blocks and pres
   await page.route(endpoint,route=>{
     const {action,data}=route.request().postDataJSON();
     if(action==='range')state.me.identified=data.low===6&&data.high===16;
-    if(action==='limit')state.me.matched=data.hot===28;
+    if(action==='read'){expect(data).toEqual({station:'156',meaning:'observed'});state.me.matched=true;}
     if(action==='receive')state.me.receipt={provider:'KMA-ASOS',record:archive.rows.find(r=>r.id==='156'),receivedAt:new Date().toISOString()};
     return route.fulfill({json:state});
   });
   await page.goto('/badge/solo/?station=156');
+  await expect(page.locator('.job-list button')).toHaveCount(4);
+  await page.click('#start-career');
   const hour=page.locator('.hour-bar');
   await hour.fill('6');await page.click('#pick-low');await hour.fill('16');await page.click('#pick-high');
-  await page.click('#compare');await page.locator('#hot').fill('28');await page.click('#set-limit');
-  await expect(page.locator('#rule-hot')).toHaveValue('28');
+  await page.fill('#gap','9');await page.click('#compare');await expect(page.locator('#action-status')).toContainText('빼 보세요');
+  await page.fill('#gap','10');await page.click('#compare');
+  await page.selectOption('#scope','forecast');await page.click('#publish-script');
+  await expect(page.locator('#action-status')).toContainText('예측 자료');
+  await page.selectOption('#scope','observed');
+  await page.fill('#script','광주 관측소에서 정오에 30.7도였습니다.');await page.click('#publish-script');
+  await expect(page.locator('#action-status')).toContainText('시각');
+  await page.reload();await expect(page.locator('#script')).toHaveValue(/정오/);
+  await page.fill('#script','광주에서 가장 더웠던 때는 ');
+  await page.getByRole('button',{name:'16시 넣기'}).click();await page.getByRole('button',{name:'30.7도 넣기'}).click();
+  await page.click('#publish-script');
+  await expect(page.locator('#final-script')).toContainText('16시30.7도');
+  await page.click('#edit-story');await page.fill('#script','광주의 정시 기록은 16시 30.7도가 가장 높았습니다.');
+  await page.click('#publish-script');await page.click('#practice');
+  await expect(page.locator('.on-air')).toBeVisible();await page.click('#practice');
+  await page.click('[data-role=board]');await expect(page.locator('.job-detail')).toContainText('수리력');
+  await expect(page.locator('#room')).not.toContainText('키링');
+  await page.click('#part-two');
+  await expect(page.locator('#rule-hot')).toHaveValue('30.7');
   await expect(page.locator('.coach')).toHaveCount(0);
   await page.locator('.player input').fill('6');await expect(page.locator('.reason')).toContainText('기온');
   await page.selectOption('#priority','wet');await expect(page.locator('.reason')).toContainText('습도');

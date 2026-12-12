@@ -3,17 +3,17 @@
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="theme-color" content="#f6f7fb">
-  <title>나만의 날씨 키링 · 키링 스튜디오</title>
+  <title>날씨를 전하는 사람들 · 진로 체험</title>
   <link rel="stylesheet" href="/badge/relay/design.css">
   <script type="module" src="/badge/kma/home.mjs"></script>
 </head>
 <body class="relay landing">
   <header class="topline">
-    <a class="word" href="/badge/">키링 스튜디오</a>
-    <a class="text-link" id="direct-studio" href="/badge/studio/">꾸미기 바로가기</a>
+    <a class="word" href="/badge/">기상 뉴스룸</a>
+    <span class="course-label">진로·직업 체험</span>
   </header>
   <main class="welcome">
-    <section class="sky" aria-label="기상청 날씨 키링 미리보기">
+    <section class="sky newsroom" aria-label="기상청 관측소별 날씨">
       <div id="record-preview" class="float-set" aria-live="polite">
         <div class="preparing" role="status">날씨를 불러오는 중…</div>
       </div>
@@ -23,7 +23,7 @@
       </div>
     </section>
     <section class="welcome-right">
-      <h1 id="main-question">나만의 날씨 키링</h1>
+      <h1 id="main-question">날씨를 전하는 사람들</h1>
       <form id="join-form" method="get" action="/badge/classroom/">
         <label for="join-code">수업코드</label>
         <input id="join-code" name="code" maxlength="7" minlength="7" pattern="[a-fA-F0-9]{7}" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="7자리 코드" required>

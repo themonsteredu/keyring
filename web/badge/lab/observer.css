@@ -1,0 +1,164 @@
+/* The time series and the station comparison share the same reading order. */
+.lab .activity-card.observation{grid-template-columns:minmax(0,1.14fr) minmax(0,1fr);grid-template-rows:1fr auto auto 1fr;column-gap:clamp(25px,4vw,60px);padding:20px clamp(28px,3.6vw,55px) 20px 20px}
+.lab .observation .obs-data{grid-column:1;grid-row:1 / -1}
+.lab .obs-title,.lab .obs-work{grid-column:2;min-width:0}
+.lab .obs-title{grid-row:2;align-self:end;display:grid;gap:10px;margin:16px 0 24px}
+.lab .obs-title h1{font-size:clamp(1.65rem,2.6vw,2.05rem);line-height:1.38;text-wrap:balance;outline:none}
+.lab .obs-title p,.lab .obs-prompt span+span,.lab .obs-tip,.lab .obs-date,.lab .obs-fields,.lab .ticks{color:var(--muted)}
+.lab .obs-work{grid-row:3;display:grid;gap:17px;align-self:start;margin-bottom:auto;padding-bottom:15px}
+.lab .obs-prompt{display:grid;gap:5px}
+.lab .obs-prompt .display{font-size:1.12rem}
+.lab .obs-work :is(select,textarea,input){font:inherit;background:white;border:1.5px solid #beccdf;border-radius:12px;color:var(--ink);padding:11px;width:100%}
+.lab .obs-work textarea{line-height:1.5;resize:vertical;min-height:76px;outline-color:var(--blue)}
+.lab .obs-work .obs-gap{display:flex;align-items:center;gap:9px;font-weight:600}
+.lab .obs-gap span{flex:1}
+.lab .obs-work input{width:86px;text-align:center;padding:10px 4px;font-size:1.14rem;appearance:textfield;font-variant-numeric:tabular-nums}
+.lab .obs-work input::-webkit-inner-spin-button{appearance:none}
+.lab .obs-work select{min-height:48px}
+.lab .obs-label{font-weight:600}
+.lab .review .obs-work{gap:12px}
+.lab .obs-tip,.lab .obs-recall{font-size:.94rem}
+.lab :is(.obs-tip,.obs-recall) summary{cursor:pointer;font-weight:600;min-height:30px}
+.lab .obs-tip p{padding:8px 0 4px}
+.lab .obs-buttons{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.lab .obs-data,.lab .obs-board>.obs-result{min-width:0;background:#f0f4fc;border-radius:21px;padding:clamp(17px,2vw,28px);display:flex;flex-direction:column;justify-content:center;align-self:stretch;font-variant-numeric:tabular-nums}
+.lab .obs-line{display:flex;gap:8px;align-items:center;justify-content:space-between}
+.lab .obs-line .display{font-size:1.18rem}
+.lab .obs-line .attribution{font-size:.89rem;font-weight:600;color:#3752ac;gap:4px}
+.lab .obs-date{margin:4px 0 14px;font-size:.89rem}
+.lab .obs-data .obs-fields,.lab .obs-data .obs-row{display:grid;grid-template-columns:1fr 1fr 1fr 1.25fr;text-align:center;padding:4px 8px;width:100%;gap:4px}
+.lab .obs-data.selectable :is(.obs-fields,.obs-row){grid-template-columns:25px 1fr 1fr 1fr 1.25fr}
+.lab .obs-fields{font-size:.91rem;font-weight:600;margin:0 0 5px}
+.lab .obs-row{border-radius:10px;color:#203350;background:white;min-height:44px;font-size:1.06rem;margin-top:4px}
+.lab .obs-check{display:grid;place-items:center;width:21px;height:21px;border:1.5px solid #b7c6e2;border-radius:7px;color:transparent;justify-self:center}
+.lab .obs-row .km{color:#164f80}
+.lab .obs-row[aria-pressed=true]{background:#dfebff;box-shadow:inset 0 0 0 2px #4565d7;color:#173ea6}
+.lab .obs-row[aria-pressed=true] .obs-check{color:white;background:#385ad4;border-color:#385ad4}
+.lab .obs-check svg{stroke-width:3}
+@media(hover:hover){.lab button.obs-row[aria-pressed=false]:hover{box-shadow:inset 0 0 0 1.5px #9aace5}}
+.lab .obs-place{background:white;padding:18px 20px 13px;border-radius:15px}
+.lab .obs-place+.obs-place{margin-top:12px}
+.lab .obs-place .obs-line strong{margin-right:auto}
+.lab .obs-place .obs-line span{font-size:.96rem;color:#485775}
+.lab .obs-distance{display:flex;align-items:baseline;gap:12px;margin:6px 0 8px}
+.lab .obs-distance b{font-size:1.65rem;color:#294cc2}
+.lab .obs-ruler{height:12px;border-radius:8px;background:#e5eaf7;position:relative;overflow:hidden}
+.lab .obs-ruler div{background:#4162dd;height:100%;border-radius:8px}
+.lab .obs-place+.obs-place .obs-ruler div{background:#0e8873}
+.lab .obs-place+.obs-place b{color:#067363}
+.lab .obs-place .ticks{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));margin-top:5px;gap:0;text-align:center}
+.lab .obs-place .ticks span{font-size:.8rem}
+.lab .ticks span:first-child{text-align:left}
+.lab .ticks span:last-child{text-align:right}
+.lab .ticks span:nth-child(2){transform:translateX(-25%)}
+.lab .ticks span:nth-child(4){transform:translateX(25%)}
+.lab .obs-facts{display:flex;gap:6px 12px;flex-wrap:wrap;align-items:center;justify-content:center;font-size:.95rem;margin-top:16px}
+.lab .covered :is(.obs-ruler,.ticks){visibility:hidden}
+.lab .covered .obs-distance b{display:none}
+.lab .covered .obs-distance:after{content:"?";font-size:1.65rem;font-weight:700;color:#294cc2}
+.lab .compare-data>.action{align-self:center;margin-top:14px}
+.lab .observation.complete{display:block;padding:clamp(20px,3vw,40px);max-width:765px}
+.lab .obs-log{min-width:0}
+.lab .obs-log h2{outline:none;font-size:1.9rem;margin:6px 0 15px}
+.lab .obs-result{display:grid;gap:12px}
+.lab .obs-result>div,.lab .handover-copy{border-radius:13px;background:#f0f4fc;padding:13px 16px}
+.lab .obs-result b{color:#294bb9}
+.lab .obs-log :is(.obs-result,.handover-copy) p{line-height:1.56;font-size:1rem;color:var(--ink);margin:4px 0 0;overflow-wrap:anywhere;white-space:pre-wrap}
+.lab .obs-log .obs-result{grid-template-columns:1fr 1fr}
+.lab .handover-copy{background:#e4f6ef;margin:12px 0}
+.lab .handover-copy b{color:#0a6555}
+.lab .obs-log>.obs-line{flex-wrap:wrap;justify-content:start;gap:4px 15px}
+.lab .obs-log .text-link{margin-left:auto}
+.lab .peer-review{margin:12px 0 19px;color:var(--muted)}
+.lab .obs-recall{color:var(--muted)}
+.lab .obs-recall .obs-log{margin:9px 0 12px;color:var(--ink);font-size:.94rem}
+.lab .obs-recall .obs-result{grid-template-columns:1fr;gap:8px}
+.lab .proof .obs-result>div{background:white}
+.lab .obs-recall .obs-log h2{font-size:1.3rem}
+.lab .obs-teaching{display:grid;grid-template-rows:auto 1fr;gap:10px}
+.lab .obs-tabs{display:flex;gap:4px}
+.lab .obs-tabs button{flex:1;background:#ecf1fd;border-radius:12px;font-weight:600;padding:9px 1px}
+.lab .obs-tabs button[aria-pressed=true]{background:var(--blue);color:white}
+.lab .obs-board{display:grid;min-width:0}
+.lab .obs-board .obs-row{min-height:35px}
+.lab .obs-board>.obs-result{gap:10px;padding:18px}
+.lab .obs-board>.obs-result>div{background:white;padding:12px 14px}
+.lab.presenting .obs-board .obs-row{min-height:clamp(36px,5.4vh,70px);font-size:1.3rem}
+.lab.presenting .obs-board>.obs-result{font-size:1.15rem}
+@media(max-width:1000px){
+ .lab .activity-card.observation{grid-template-columns:minmax(0,1.07fr) minmax(0,1fr);column-gap:20px;padding:13px 20px 13px 13px}
+ .lab .obs-title h1{font-size:1.54rem}
+ .lab .obs-data{padding:15px}
+ .lab .obs-data .obs-fields{font-size:.8rem}
+ .lab .obs-data .obs-row{font-size:1rem}
+ .lab .obs-work .action{padding-inline:14px}
+ .lab .obs-place{padding:12px}
+ .lab .obs-place .obs-line span{font-size:.89rem}
+ .lab .obs-place .obs-line .display,.lab .obs-line .display{font-size:1.06rem}
+ .lab .obs-data .obs-date,.lab .obs-line .attribution{font-size:.82rem}
+ .lab .obs-tabs button{font-size:.9rem}
+}
+@media(max-width:720px){
+ .lab .activity-card.observation{padding:13px}
+ .lab .obs-title{display:grid;align-self:stretch;gap:5px;margin:3px 4px 12px}
+ .lab .obs-title h1{font-size:1.28rem}
+ .lab .obs-title p,.lab .obs-prompt span+span{font-size:.86rem}
+ .lab .obs-data{padding:13px;border-radius:15px}
+ .lab .obs-data .obs-date{margin-bottom:7px}
+ .lab .obs-data .obs-row,.lab .obs-data .obs-fields{padding:3px;gap:1px}
+ .lab .obs-data .obs-row{font-size:.94rem;min-height:40px}
+ .lab .obs-data .obs-fields{font-size:.77rem;margin-bottom:1px}
+ .lab .obs-data.selectable :is(.obs-row,.obs-fields){grid-template-columns:22px 1fr 1fr 1fr 1.25fr}
+ .lab .obs-work,.lab .review .obs-work{align-self:stretch;gap:10px;padding:13px 2px 4px}
+ .lab .obs-prompt{gap:1px}
+ .lab .obs-prompt .display{font-size:.99rem}
+ .lab .obs-work .obs-gap{font-size:.94rem;gap:5px}
+ .lab .obs-work input{width:64px;padding:5px;font-size:1rem}
+ .lab .obs-work .action,.lab .obs-buttons .action{padding:9px 12px;font-size:.96rem;min-height:45px}
+ .lab .obs-place{padding:10px 12px}
+ .lab .obs-place .obs-line span{font-size:.82rem}
+ .lab .obs-distance{margin:1px 0 4px}
+ .lab .obs-distance b,.lab .covered .obs-distance:after{font-size:1.28rem}
+ .lab .obs-facts{font-size:.85rem;gap:3px 10px;margin-top:9px}
+ .lab .obs-place+.obs-place{margin-top:7px}
+ .lab .obs-log .obs-result{grid-template-columns:1fr;gap:7px}
+ .lab .obs-log h2{outline:none;font-size:1.36rem}
+ .lab .obs-log :is(.obs-result,.handover-copy) p{font-size:.93rem}
+ .lab .obs-result>div,.lab .handover-copy{padding:10px 12px}
+ .lab .obs-log>.obs-line{gap:4px 8px}
+ .lab .obs-log>.obs-line .attribution{font-size:.82rem}
+ .lab .obs-log>.obs-line .attribution svg{display:none}
+ .lab .obs-buttons .text-link{font-size:.9rem;gap:4px}
+ .lab .obs-board .obs-row{min-height:32px}
+}
+@media screen and (min-width:721px) and (max-height:800px){
+ .lab .dashboard :is(.topic-3,.topic-7) .obs-data{padding:14px 18px}
+ .lab .dashboard :is(.topic-3,.topic-7) .obs-date{margin:0 0 6px}
+ .lab .dashboard :is(.topic-3,.topic-7) .obs-place{padding:11px 16px 8px}
+ .lab .dashboard :is(.topic-3,.topic-7) .obs-distance{margin:0 0 6px}
+ .lab .dashboard .topic-7 .obs-row{min-height:32px;margin-top:2px}
+ .lab .dashboard .topic-7 .history{padding:16px}
+ .lab .dashboard .topic-7 .plot canvas{height:clamp(136px,24vh,180px)}
+ .lab .dashboard .topic-7 .point{padding:8px 12px;margin:5px 0 8px}
+ .lab .dashboard .topic-7 .obs-teaching{gap:7px}
+ .lab .dashboard .topic-7 .obs-facts{margin-top:9px}
+ .lab .observation.complete{padding:23px 30px}
+}
+.lab .obs-credits{font-size:.89rem;font-weight:600;color:var(--muted)}
+.lab .obs-log>.obs-line{gap:7px 11px}
+.lab .obs-recall .obs-credits{width:100%}
+.lab .meter{flex-wrap:wrap}
+@media(max-width:720px){
+ .lab .obs-credits{width:100%;font-size:.83rem}
+ .lab .selection-count{display:none}
+ .lab .obs-facts{gap:3px 8px;font-size:.82rem}
+ .lab .obs-facts b{flex-basis:100%;text-align:center}
+}
+@media print{
+ body.lab:has(.obs-summary,.obs-recall[open]){background:white;display:block}
+ .lab:has(.obs-summary,.obs-recall[open]) :is(.topline,#sync-state,.obs-log button,.obs-buttons,.peer-review,#restart,#action-status,.obs-recall summary){display:none!important}
+ .lab:has(.obs-summary,.obs-recall[open]) .activity-card :not(:has(.obs-log),.obs-log,.obs-log *,.obs-summary,.obs-recall){display:none!important}
+ .lab:has(.obs-summary,.obs-recall[open]) :is(.activity,.activity-card,.challenge,.proof,.obs-summary,.obs-recall,.obs-log){padding:0;width:100%;margin:0;display:block;box-shadow:none;border:none;background:white;max-width:none}
+ .lab .obs-log .obs-result{grid-template-columns:1fr}
+ .lab .obs-log .obs-result>div,.lab .handover-copy{border:1px solid #becddd;break-inside:avoid}
+}

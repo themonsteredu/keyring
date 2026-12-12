@@ -7,15 +7,36 @@
 | 순서 | 교사 화면 | 학생 활동 |
 |---|---|---|
 | Part 1 · 0~15분 | 직업 탐색 슬라이드 7장과 영상 2편 | 관측원, 데이터 분석가, 예보관, 캐스터의 업무와 필요한 역량 비교 |
-| Part 1 · 15~30분 | 학생 활동 열기 → 관측 실습 | 기상관측원으로서 두 지점의 시정을 비교해 일지를 쓰고, 선택한 지점의 24개 정시 기온을 분석 |
-| Part 1 · 30~45분 | 학교 방송 | 캐스터가 되어 예시 원고를 검토하고 20초간 방송한 뒤 자신에게 맞는 일 소개 |
+| Part 1 · 15~20분 | 1R 방송을 멈춰라 | 순천의 시정 기록으로 강사의 오보 반박 |
+| Part 1 · 20~25분 | 2R 사라진 관측소 이름 | 기온 상승 폭과 습도 하락 폭으로 관측소 추리 |
+| Part 1 · 25~32분 | 3R 내일 아침을 예측하라 | 비슷한 아침을 근거로 다음 날 09시 기온 예측 |
+| Part 1 · 32~38분 | 4R 우리 모둠 vs AI | 실제 관측값을 공개하고 두 예측의 오차 비교 |
+| Part 1 · 38~45분 | 5R 선생님을 속여라 | 모둠이 만든 진짜 뉴스와 오보를 교사가 판정 |
 | Part 2 · 0~20분 | Part 2 시작 | 방송과 같은 날의 자료를 표정으로 전달하도록 조건을 코딩하고 20초로 재생 |
 | Part 2 · 20~40분 | 꾸미기 열기 | 표정과 대기 블록을 편집하고 키링으로 전송 |
 | Part 2 · 40~45분 | 작품 공유 | 자료 검증, 방송, 코딩 중 재미있었던 일과 자신이 쓴 능력 이야기 |
 
 **발표 보기**에서 슬라이드를 크게 표시하고 좌우 방향키로 이동합니다. 두 도입 영상은 각 1분 내외입니다. 각 장의 발문과 정리할 개념은 **교사 메모**에 있습니다. 1차시가 끝나면 수업을 종료하지 않고 같은 기기와 탭을 유지합니다. 코드는 24시간 유효합니다.
 
-### 순천 관측 일지
+### 생방송 진행
+
+모둠마다 기기 한 대를 쓰고, 기록을 찾는 학생과 발표자를 매 라운드 바꿉니다. 마지막 도입 슬라이드에서 **생방송 시작**을 누르세요. 매 라운드 강사 멘트를 열어 도발하거나 힌트를 주세요. 학생들은 답을 한 번만 보낼 수 있습니다. 도전 순서는 발언 신청 순서입니다. 발표를 못 한 모둠부터 먼저 지목해도 됩니다.
+
+| 순서 | 강사 대사와 조작 | 모둠이 설명할 근거 |
+|---|---|---|
+| 1R | 방송 문장을 진지하게 읽습니다. “잠깐!”이 들리면 “99%가 일곱 번인데요?”라고 되묻고 다른 시각을 요청하면 자료를 공개합니다. | 02시 9.4 km와 08시 2.0 km는 모두 1 km 이상입니다. 04시와 각각 9.3 km, 1.9 km 차이입니다. |
+| 2R | “기온만 보면 후보가 몇 개죠?” 07시 단서를 더 공개할 수 있습니다. | 광주는 2.6°C 상승, 9%p 하락입니다. 순천은 습도 하락 폭이 크고 여수는 기온 상승 폭이 작습니다. |
+| 3R | “사람이 AI보다 가까울까요?” 예측 마감 뒤 서로 다른 수치를 낸 두 모둠을 지목합니다. | 어떤 과거 아침과 왜 비교했는지 듣습니다. 4R로 넘어가기 전에 발표 점수를 줍니다. |
+| 4R | “어제 기온을 그대로 썼다면 어땠을까요?” AI가 참고한 세 날을 추가로 공개합니다. | 예측과 실제의 차이를 절댓값으로 비교합니다. 이전 예측을 못 보냈으면 전날 기온을 대신 썼다고 표시합니다. |
+| 5R | 지목한 모둠에게 원고를 읽게 합니다. 한 시각의 수치를 요구한 뒤 사실 또는 오보를 고릅니다. 여러 팀에 도전할 수 있습니다. | 시각 두 개와 원래 관측값, 변화 방향과 폭을 설명합니다. 오보는 정정한 뒤 다음 팀으로 넘어갑니다. |
+
+**점수판**에서 제출만으로 점수는 생기지 않습니다. 지목한 모둠이 수치와 단위를 말하면 1점, 판단 이유까지 설득력 있게 설명하면 2점입니다. 예측이 빗나가도 근거를 평가합니다. 같은 라운드에서 점수를 바꾸거나 취소할 수 있습니다. 마지막에는 최종 점수를 공개하고 **Part 2 시작**을 누릅니다.
+
+**AI 비교**는 2026년 8월 17일~9월 8일 각 지점의 09시 기온·습도로 진행합니다. 22쌍의 입력과 다음 날 기온으로 최근접 이웃 회귀를 실습합니다. 두 입력의 단위를 표준편차로 맞춘 뒤 9월 8일과 가장 비슷한 아침 3개의 다음 날 기온을 평균합니다. 9월 9일의 관측 기온은 검증용으로 분리해 4R부터 공개합니다. 기상청 공식 예보와 구분해 주세요. 원자료를 날짜별 `YYYY-MM-DD-09.html`로 모아 `node tools/pack-news.mjs <folder>`로 재생성할 수 있습니다.
+
+### 선택 활동 · 기존 순천 관측 일지
+
+이전 관측 일지 수업은 [교사용 별도 입장](https://keyring-swart.vercel.app/badge/classroom/?role=teacher&mode=lab)에서 새 탭으로 개설합니다. 이미 개설된 수업은 기존 방식을 유지합니다.
 
 직업 소개 4번째 장에서 순천과 보성군의 01시 기록을 함께 보여 줍니다. “두 곳의 습도는 98%와 97%예요. 멀리 보이는 거리도 비슷할까요?”라고 묻고 **시정 보기**를 누릅니다. 시정은 물체를 알아볼 수 있는 거리입니다. 습도와 시정은 서로 다른 관측 항목입니다.
 
@@ -32,7 +53,7 @@
 
 이 사례는 2026년 9월 8일 기상청의 [02시](https://www.weather.go.kr/w/weather/land/city-obs.do?tm=2026.09.08.02%3A00&type=t99&mode=0&stn=0), [04시](https://www.weather.go.kr/w/weather/land/city-obs.do?tm=2026.09.08.04%3A00&type=t99&mode=0&stn=0), [09시](https://www.weather.go.kr/w/weather/land/city-obs.do?tm=2026.09.08.09%3A00&type=t99&mode=0&stn=0) 등 정시 관측표를 바탕으로 구성했습니다. 09시 시정의 ‘20 km 이상’은 하한입니다. 수업에서 정한 비교 기준은 1 km입니다. 관측표만으로 안개의 원인이나 실제 장비 고장 여부를 확정하지 않습니다. 장비 판단과 인계 상황은 직무 체험을 위해 구성했습니다. 참고 자료는 기상청 [지상기상관측지침 제11장](https://data.kma.go.kr/resources/images/publication/지상기상관측지침.pdf#page=136), [기상관측장비사전](https://www.kma.go.kr/download_01/observation/observation_202610.pdf#page=29)입니다. 원본 표가 있는 폴더에서 `node tools/pack-observer.mjs <folder>`로 시각과 지점, 원래의 기온·습도 자료를 검증해 다시 추출할 수 있습니다.
 
-### 학교 방송 진행
+### 선택 활동 · 기존 학교 방송 진행
 
 - 칠판의 **학생 활동 열기**로 자료 분석을 시작합니다. 가장 높은 기온이 여러 번 나타나면 그중 한 시각을 선택할 수 있습니다. 정시 기록 24개에서 계산한 차와 공식 일교차는 다를 수 있습니다.
 - 방송부의 AI 원고는 오류를 일부러 넣은 수업용 예시입니다. 학생이 가장 더웠던 시각과 기온을 포함해 사실에 맞게 다시 씁니다. 시각과 기온은 숫자로 입력하거나 원고 아래 버튼으로 넣습니다. 도구는 숫자와 자료 종류를 확인합니다. 문장의 뜻과 예측 근거는 짝과 검토합니다.
@@ -54,9 +75,9 @@
 
 ### 운영 설정
 
-기존의 `classroom/kma-lesson.sql`, `classroom/kma-inquiry.sql`에 이어 `classroom/teacher-access.sql`의 설정이 필요합니다. 교사 비밀번호는 비공개 스키마의 `instructor_key` 테이블에 bcrypt 검증값으로 설정합니다. PIN 원문은 클라이언트나 저장소에 두지 않습니다. 교사 입장과 복귀 시 서버에서 확인하고, 학생 입장은 기존 모둠 코드와 탭별 토큰을 사용합니다.
+기존의 `classroom/kma-lesson.sql`, `classroom/kma-inquiry.sql`, `classroom/teacher-access.sql`에 이어 `classroom/news-live.sql`을 한 번 적용합니다. 교사 비밀번호는 비공개 스키마의 `instructor_key` 테이블에 bcrypt 검증값으로 설정합니다. PIN 원문은 클라이언트나 저장소에 두지 않습니다. 교사 입장과 복귀 시 서버에서 확인하고, 학생 입장은 기존 모둠 코드와 탭별 토큰을 사용합니다.
 
-Edge Function `keyring-kma-lesson`의 진입점은 `classroom/kma-edge.ts`입니다. `classroom/kma-source.mjs`, `web/badge/kma/record.mjs`, `web/badge/kma/archive.mjs`, `web/badge/lab/model.mjs`, `web/badge/lab/day.mjs`를 함께 배포합니다. 운영 점검은 환경변수 `KEYRING_TEACHER_PIN`을 별도로 설정하고 `KEYRING_LIVE_CLASS=1 KEYRING_CLASS_SITE=https://keyring-swart.vercel.app npx playwright test tests/browser/badge-classroom.spec.js --trace off`로 진행합니다. 임시 학급에서 교사와 두 모둠, 독립 탐구, AVI 내보내기를 검증한 뒤 학급을 닫습니다.
+Edge Function `keyring-kma-lesson`의 진입점은 `classroom/kma-edge.ts`입니다. `classroom/news-target.mjs`, `classroom/kma-source.mjs`, `web/badge/kma/record.mjs`, `web/badge/kma/archive.mjs`, `web/badge/lab/model.mjs`, `web/badge/lab/day.mjs`를 함께 배포합니다. 운영 점검은 환경변수 `KEYRING_TEACHER_PIN`을 별도로 설정하고 `KEYRING_LIVE_NEWS=1 KEYRING_CLASS_SITE=https://keyring-swart.vercel.app npx playwright test tests/browser/badge-broadcast.spec.js --trace off`로 진행합니다. 이전 수업 점검은 `KEYRING_LIVE_CLASS=1 KEYRING_CLASS_SITE=https://keyring-swart.vercel.app npx playwright test tests/browser/badge-classroom.spec.js --trace off`로 진행합니다. 임시 학급에서 교사와 두 모둠, 독립 탐구, AVI 내보내기를 검증한 뒤 학급을 닫습니다.
 
 기존 온라인 주소는 **[keyring-swart.vercel.app](https://keyring-swart.vercel.app)**입니다. Vercel에는 `web/`의 스마트폰용 웹앱을 배포합니다. 브라우저에서 JavaScript가 실행되어 꾸미기·블록코딩·날씨 화면, 프로그램 미리 실행과 JSON 파일 다운로드를 제공합니다. 서버 프로그램이 필요 없는 정적 배포 방식입니다. ESP32 펌웨어를 빌드하거나 업로드하는 작업은 별개입니다.
 

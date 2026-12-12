@@ -18,7 +18,8 @@ if(kind!=='student'&&desiredAt&&auth.at&&auth.at!==desiredAt){auth={token:crypto
 const stepNames=()=>s?.inquiry?inquirySteps:labels;
 const note=(msg,err=false)=>{const feed=by('scene').querySelector('.inv-result');if(feed){feed.textContent=err?msg:'';feed.hidden=!err;}by('action-status').textContent=msg;by('action-status').classList.toggle('error',err);};
 const edit=(k,v)=>{choice[k]=v;save(key+'.choice',choice);};
-const call=(action,data={})=>request({action,code:auth.code,token:auth.token,data});
+const call=(action,data={})=>request({action,code:auth.code,token:auth.token,
+  data:['create','resume','solo','join','state','stage','receive','live'].includes(action)?{...data,channel:'news'}:data});
 function unlocked(){if(teaching)return Math.min(3,s.opened+1);return Math.min(s.opened,!s.me.identified?0:!s.me.matched?1:!s.me.receipt?2:3);}
 function go(i){
  if(busy||!s||i<0||i>unlocked())return;
@@ -110,7 +111,7 @@ async function connect(pin){
  by('connection-note').textContent='';
  try{
    const action=auth.code&&kind!=='student'?(teaching?'resume':'state'):solo?'solo':teaching?'create':'join';
-   const result=await call(action,{station,at:desiredAt,activity:'lab24',...(teaching?{pin}:{})});
+   const result=await call(action,{station,at:desiredAt,activity:'lab24',broadcast:q.get('mode')!=='lab',...(teaching?{pin}:{})});
    if(!reportValid(result.report)||!result.report.rows.some(r=>r.id===result.station))throw Error('기상청 원본 관측 기록을 확인하지 못했어요.');
    auth.code=result.code;auth.at=result.report.observedAt;save(key,auth);
    if(['lab24','relay'].includes(result.report?.activity)){

@@ -1,3 +1,5 @@
+import {liveStudent} from './live.mjs';
+export {updateBoard} from './live.mjs';
 import {el} from '../kma/ui.mjs';
 import {save} from '../kma/api.mjs';
 import {icon,tag,pill,studioURL} from '../relay/visuals.mjs';
@@ -12,6 +14,16 @@ import {scan,review,debrief,recall} from './observer.mjs';
 const wait=text=>el('p',{class:'waiting'},icon('time',18),text);
 const dateLabel=day.replaceAll('-','.');
 export function view(room,draft={}){
+  if(room.live){
+    if(room.role==='solo'){
+      if(!draft.started)return 'intro';
+      if(!draft.partTwo)return 'live';
+    }else{
+      if(room.stage===0)return 'intro';
+      if(room.stage===1)return 'live';
+    }
+    return room.opened<3||!room.me.receipt?'experiment':'decorate';
+  }
   if(!room.opened||(room.role==='solo'&&!draft.started&&!room.me.identified))return 'intro';
   if(!room.me.identified){
     const step=observerStep(draft);
@@ -225,6 +237,7 @@ function experiment(ctx){
 }
 export function student(ctx){
   const {view,status,room}=ctx;
+  if(view==='live')return liveStudent(ctx);
   if(view==='intro')return introduction(ctx);
   const isObservation=['scan','review','complete'].includes(view);
   const panels=({scan,review,complete:debrief,range,news:newsroom,pause:rehearsal,experiment,decorate:experiment})[view](ctx);

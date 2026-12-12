@@ -53,8 +53,17 @@ export function mount(initial,{call,key,lab=null}){
     sync.textContent='';note();
     const row=room.report.rows.find(r=>r.id===room.station);
     const ctx={room,row,draft,memo,send,note,status,view:view(room),move,reset,redraw:paint};
+    const field=main.querySelector('.air-compose :focus')?.id;
+    const opened=[...main.querySelectorAll('.air details[open]')].map(d=>d.id);
+    const scroll=[...main.querySelectorAll('.air-scroll')].map(e=>[e.id,e.scrollTop]);
+    const current=main.querySelector('.air')?.dataset.round;
     main.querySelector('video')?.pause();
     main.replaceChildren(teaching?teacher(ctx):student(ctx));
+    if(current && current===main.querySelector('.air')?.dataset.round){
+      for(const id of opened){const item=document.getElementById(id);if(item)item.open=true;}
+      for(const [id,y] of scroll)document.getElementById(id)?.scrollTo(0,y);
+      if(field)document.getElementById(field)?.focus({preventScroll:true});
+    }
     if(lab)lab.afterRender?.(ctx);
     if(teaching&&room.stage===3){
       save('kma.receipt.'+code,{provider:room.report.provider,record:row,mode:room.report.mode,teacherPreview:true});
@@ -86,7 +95,7 @@ export function mount(initial,{call,key,lab=null}){
   }
   function schedule(){
     clearTimeout(timer);
-    if(!document.hidden&&!solo&&!room.closed&&!busy)timer=setTimeout(poll,teaching?3000:4000);
+    if(!document.hidden&&!solo&&!room.closed&&!busy)timer=setTimeout(poll,room.live&&room.stage===1?(teaching?1250:1750):(teaching?3000:4000));
   }
   async function poll(){
     if(polling||busy||solo||room.closed||document.hidden)return;
@@ -97,10 +106,16 @@ export function mount(initial,{call,key,lab=null}){
       sync.textContent='';
       if(next.closed)return finish();
       if(next.revision===room.revision)return;
-      const old=view(room);room=next;
+      const old=view(room),prev=room.live;room=next;
       // Another team joining must not replace a partially filled form or a drag.
       if(view(next)!==old)paint();
-      else if(teaching)counts(main.querySelector('#groups'),next.groups);
+      else if(next.live&&next.stage===1){
+        const l=next.live;
+        if(teaching||!prev||['round','hint','revealed','spot'].some(k=>l[k]!==prev[k])||
+          l.queue.some(x=>x.num===l.spot&&x.guess!==prev.queue.find(y=>y.num===x.num)?.guess)||
+          l.queue.some(x=>x.num===next.me?.num)!==prev.queue.some(x=>x.num===next.me?.num))paint();
+        else lab.updateBoard(main,next);
+      }else if(teaching)counts(main.querySelector('#groups'),next.groups,next.live);
     }catch(e){
       if(['CLOSED','NO_ROOM'].includes(e.kind))finish();
       else if(!room.closed)sync.textContent='다시 연결 중…';

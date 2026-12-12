@@ -1,10 +1,12 @@
 import {saved,save} from '../kma/api.mjs';
 import {el} from '../kma/ui.mjs';
 import {brand,tag,icon} from './visuals.mjs';
-import {student} from './student.mjs';
-import {teacher,stages,counts} from './teacher.mjs';
+import {student as originalStudent} from './student.mjs';
+import * as originalTeacher from './teacher.mjs';
 
-export function mount(initial,{call,key}){
+export function mount(initial,{call,key,lab=null}){
+  const {teacher,stages,counts}=lab||originalTeacher;
+  const student=lab?.student||originalStudent;
   const {role,code}=initial,teaching=role==='teacher',solo=role==='solo';
   const cache=key+'.'+code, draft=saved(cache,{});
   let room=initial,timer,polling=false,busy=false;
@@ -23,10 +25,10 @@ export function mount(initial,{call,key}){
   else header.append(tag('team',solo?'혼자 탐구':room.me.num+'모둠'));
   if(teaching)header.querySelector('.display').id='room-code';
   for(const sheet of document.querySelectorAll('link[rel=stylesheet]')){
-    if(!sheet.href.includes('/relay/'))sheet.disabled=true;
+    if(!sheet.href.includes('/relay/')&&!(lab&&sheet.href.includes('/lab/')))sheet.disabled=true;
   }
   document.title=(teaching?'교사용 수업':'날씨 한 줄의 여행')+' · 키링 스튜디오';
-  document.body.className='relay '+(teaching?'teaching':'learning');
+  document.body.className=(lab?'relay lab ':'relay ')+(teaching?'teaching':'learning');
   document.body.replaceChildren(header,main,sync);
 
   function finish(){
@@ -37,6 +39,7 @@ export function mount(initial,{call,key}){
   }
   function view(s){
     if(teaching)return s.stage;
+    if(lab)return lab.view(s);
     if(s.opened===0)return 'wait';
     if(!s.me.identified)return 'ticket';
     if(!s.me.matched)return 'search';
@@ -49,7 +52,9 @@ export function mount(initial,{call,key}){
     sync.textContent='';note();
     const row=room.report.rows.find(r=>r.id===room.station);
     const ctx={room,row,draft,memo,send,note,status,view:view(room),move,reset};
+    main.querySelector('video')?.pause();
     main.replaceChildren(teaching?teacher(ctx):student(ctx));
+    if(lab)lab.afterRender?.(ctx);
     if(teaching&&room.stage===3){
       save('kma.receipt.'+code,{provider:room.report.provider,record:row,mode:room.report.mode,teacherPreview:true});
     }else if(room.me?.receipt){
@@ -100,8 +105,9 @@ export function mount(initial,{call,key}){
       else if(!room.closed)sync.textContent='다시 연결 중…';
     }finally{polling=false;schedule();}
   }
+  if(teaching&&lab)lab.keys(main);
   window.addEventListener('pagehide',()=>clearTimeout(timer));
-  window.addEventListener('pageshow',e=>{if(e.persisted)poll();});
+  window.addEventListener('pageshow',e=>{if(e.persisted){if(teaching)location.reload();else poll();}});
   document.addEventListener('visibilitychange',()=>document.hidden?clearTimeout(timer):poll());
   paint();schedule();
 }

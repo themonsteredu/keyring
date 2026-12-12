@@ -12,7 +12,7 @@ async function loadPreviousActivities(){
 const q=new URLSearchParams(location.search),solo=location.pathname.includes('/solo'),teaching=!solo&&q.get('role')==='teacher';
 const initialCode=(q.get('code')??'').trim().toUpperCase();let station=q.get('station')??'156';if(!Object.hasOwn(sites,station))station='156';
 const desiredAt=isHour(q.get('at'))?q.get('at'):null;
-const kind=solo?'solo':teaching?'teacher':'student';const key=(kind==='student'?'kma.lesson.1.':'kma.lesson.3.')+kind+'.'+(kind==='student'?initialCode:station);
+const kind=solo?'solo':teaching?'teacher':'student';const key=(kind==='student'?'kma.lesson.1.':'kma.lesson.4.')+kind+'.'+(kind==='student'?initialCode:station);
 let auth=saved(key,null)??{token:crypto.randomUUID(),code:initialCode},choice=saved(key+'.choice',{}),s,scene=0,busy=false,timer,stay=false,connecting=false;
 if(kind!=='student'&&desiredAt&&auth.at&&auth.at!==desiredAt){auth={token:crypto.randomUUID(),code:''};choice={};save(key,auth);save(key+'.choice',choice);}
 const stepNames=()=>s?.inquiry?inquirySteps:labels;
@@ -97,20 +97,28 @@ async function send(action,data,msg) {
  catch(e){note(e.message,true);if(e.kind==='CLOSED'){s.closed=true;stop();}return false;}
  finally{busy=false;by('room').removeAttribute('aria-busy');schedule();}
 }
-async function connect(){
+async function connect(pin){
+ if(teaching&&!pin){
+   const {teacherEntry}=await import('../lab/access.mjs');
+   teacherEntry(connect);
+   return;
+ }
  if(connecting)return;
  if(!solo&&!teaching&&!/^[0-9A-F]{7}$/.test(initialCode)){stateView('수업코드를 확인해 주세요','첫 화면에서 전자칠판의 7자리를 입력하세요.');return;}
  connecting=true;by('retry').hidden=true;save(key,auth);
  by('connection-title').textContent='날씨 기록을 불러오고 있어요';
  by('connection-note').textContent='';
  try{
-   const action=auth.code&&kind!=='student'?'state':solo?'solo':teaching?'create':'join';
-   const result=await call(action,{station,at:desiredAt,activity:'relay'});
+   const action=auth.code&&kind!=='student'?(teaching?'resume':'state'):solo?'solo':teaching?'create':'join';
+   const result=await call(action,{station,at:desiredAt,activity:'lab24',...(teaching?{pin}:{})});
    if(!reportValid(result.report)||!result.report.rows.some(r=>r.id===result.station))throw Error('기상청 원본 관측 기록을 확인하지 못했어요.');
    auth.code=result.code;auth.at=result.report.observedAt;save(key,auth);
-   if(result.report?.activity==='relay'){
+   if(['lab24','relay'].includes(result.report?.activity)){
      const {mount}=await import('../relay/lesson.mjs');
-     mount(result,{call,key});
+     const lab=result.report.activity==='lab24'
+       ?teaching?await import('../lab/teacher.mjs'):await import('../lab/student.mjs')
+       :null;
+     mount(result,{call,key,lab});
      return;
    }
    await loadPreviousActivities();
@@ -118,6 +126,10 @@ async function connect(){
    accept(result,action);schedule();
  }catch(e){
    if((solo||teaching)&&['CLOSED','NO_ROOM','AUTH'].includes(e.kind)){auth={token:crypto.randomUUID(),code:''};save(key,auth);choice={};save(key+'.choice',{});}
+   if(teaching){
+     const {teacherEntry}=await import('../lab/access.mjs');
+     teacherEntry(connect,e.message);return;
+   }
    stateView('수업에 연결할 수 없어요',e.message,true);
  }finally{connecting=false;}
 }

@@ -1,3 +1,4 @@
+import {stations,rangeMatches,meetsGoal} from '../web/badge/lab/model.mjs';
 import {archive} from '../web/badge/kma/archive.mjs';
 import {reportValid,sites,isHour} from '../web/badge/kma/record.mjs';
 import {loadKma,loadHour} from './kma-source.mjs';
@@ -16,6 +17,9 @@ const errors:Record<string,[number,string]>={
   TRACE:[422,'어느 항목이 다른 관측소에서 왔는지 전달본의 지점 번호와 원본 표를 대조해 보세요.'],
   REPAIR:[422,'키링에 넣을 기준 지점의 원본 행에서 해당 항목의 수치를 다시 확인하세요.'],
   PROOF:[409,'교육용 전달본에서 출처가 섞인 항목을 바로잡고 근거를 제출한 뒤 원본을 받아 주세요.'],
+  PIN:[403,'교사 비밀번호를 확인해 주세요.'], SLOW:[429,'잠시 후에 다시 시도해 주세요.'],
+  RANGE:[422,'기온 그래프에서 가장 낮은 점과 가장 높은 점을 찾아보세요.'],
+  LIMIT:[422,'기준을 넘거나 같은 시간이 4~7개가 되게 조절해 보세요.'],
   PLACE:[422,'관측소 이름을 다시 확인해 보세요.'],HOUR:[422,'관측한 시각을 다시 확인해 보세요.'],
   ORDER:[409,'이전 활동을 마치고 선생님이 이 단계를 열면 참여할 수 있어요.'],STAGE:[409,'현재 수업 단계를 다시 확인하세요.'],INPUT:[400,'입력한 내용을 확인해 주세요.']
 };
@@ -24,6 +28,19 @@ async function rpc(action:string,code='',actor='',data:unknown={}) {
   const res=await fetch(Deno.env.get('SUPABASE_URL')+'/rest/v1/rpc/keyring_kma_lesson',{method:'POST',headers:{apikey:key,Authorization:'Bearer '+key,'Content-Type':'application/json'},
     body:JSON.stringify({p_action:action,p_code:code,p_actor:actor,p_data:data}),signal:AbortSignal.timeout(7000)});
   const result=await res.json(); if(!res.ok) throw Error(Object.hasOwn(errors,result.message)?result.message:'DATABASE'); return result;
+}
+async function checkTeacher(pin:unknown,req:Request){
+  if(typeof pin!=='string'||!/^\d{4}$/.test(pin))throw Error('PIN');
+  const key=Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
+  const remote=req.headers.get('cf-connecting-ip')||req.headers.get('x-forwarded-for')?.split(',').at(-1)?.trim()||'shared';
+  const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(remote+'|'+key));
+  const bucket=Array.from(new Uint8Array(bytes),x=>x.toString(16).padStart(2,'0')).join('');
+  const res=await fetch(Deno.env.get('SUPABASE_URL')+'/rest/v1/rpc/keyring_check_instructor',{
+    method:'POST',headers:{apikey:key,Authorization:'Bearer '+key,'Content-Type':'application/json'},
+    body:JSON.stringify({p_pin:pin,p_bucket:bucket}),signal:AbortSignal.timeout(7000)});
+  if(!res.ok)throw Error('DATABASE');
+  const verdict=await res.json();
+  if(verdict!=='OK')throw Error(verdict==='SLOW'?'SLOW':'PIN');
 }
 const paired=(b:any)=>reportValid(b)&&b.rows.length>=2;
 let hot:{until:number,book:any}|null=null, pending:Promise<any>|null=null;
@@ -64,15 +81,17 @@ Deno.serve(async req=>{
     try {if(Number(req.headers.get('content-length'))>3000) throw Error();const raw=await req.text();if(raw.length>3000) throw Error();body=JSON.parse(raw);}
     catch {return reply(400,{message:'요청 형식을 확인해 주세요.'});}
     const {action,token,code='',data={}}=body??{};
-    if(!['create','solo','join','state','stage','identify','read','receive','close','plan','compare','audit','ask','answer','lookup'].includes(action) || typeof token!=='string' ||
+    if(!['create','solo','join','state','stage','identify','read','receive','close','plan','compare','audit','ask','answer','lookup','resume','range','limit'].includes(action) || typeof token!=='string' ||
       !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(token) ||
       (!['create','solo'].includes(action)&&(typeof code!=='string'||!/^[0-9A-F]{7}$/.test(code))) || !data || typeof data!=='object') throw Error('INPUT');
+    if(action==='create'||action==='resume')await checkTeacher(data.pin,req);
     let input={};
     if(['create','solo'].includes(action)) {
       const station=data.station??'156';if(!Object.hasOwn(sites,station))throw Error('STATION');
       const report=await lessonBook(data.at);
       // Copy before marking this class. Other lessons share the cached KMA table.
-      input={report:data.activity==='relay'?{...report,activity:'relay'}:report,station,inquiry:data.activity==='inquiry'};
+      const activity=data.activity==='lab24'?'lab24':data.activity==='relay'?'relay':null;
+      input={report:activity?{...report,activity}:report,station,inquiry:data.activity==='inquiry'};
     }
     if(action==='stage') {if(![data.stage,data.from].every(x=>Number.isInteger(x)&&x>=0&&x<=3))throw Error('INPUT');input={stage:data.stage,from:data.from};}
     if(action==='identify') input={source:data.source}; if(action==='read') input={station:data.station,meaning:data.meaning};
@@ -86,6 +105,23 @@ Deno.serve(async req=>{
     if(action==='ask'){if(!Number.isInteger(data.num)||data.num<1||data.num>120)throw Error('INPUT');input={num:data.num,question:phrase(data.question,200)};}
     if(action==='answer'){if(typeof data.id!=='string'||!/^[a-f0-9-]{36}$/.test(data.id))throw Error('INPUT');input={id:data.id,answer:phrase(data.answer,240)};}
     const actor=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(token))),b=>b.toString(16).padStart(2,'0')).join('');
+    if(action==='resume'){
+      const session=await rpc('state',code,actor);
+      if(session.role!=='teacher')throw Error('AUTH');
+      return reply(200,session);
+    }
+    if(action==='range'||action==='limit'){
+      const session=await rpc('state',code,actor);
+      if(session.closed)throw Error('CLOSED');
+      if(session.report.activity!=='lab24'||!session.me||session.opened<1)throw Error('ORDER');
+      const series=stations[session.station as keyof typeof stations];
+      if(action==='range'){
+        if(!rangeMatches(series,data.low,data.high))throw Error('RANGE');
+        return reply(200,await rpc('identify',code,actor,{source:'station'}));
+      }
+      if(!meetsGoal(series,data.hot))throw Error('LIMIT');
+      return reply(200,await rpc('read',code,actor,{station:session.station,meaning:'observed'}));
+    }
     if(action==='lookup'){
       const session=await rpc('state',code,actor);
       if(session.closed)throw Error('CLOSED');

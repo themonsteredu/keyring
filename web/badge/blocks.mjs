@@ -7,7 +7,7 @@ const category = (name, colour, types) => ({
   contents: types.map((type) => ({ kind: 'block', type: 'badge_' + type }))
 });
 
-export function createBadgeEditor(element, onEdit) {
+export function createBadgeEditor(element, onEdit, initial=speechExample) {
   const B = globalThis.Blockly;
   if (!B) throw new Error('블록을 불러오지 못했어요. 페이지를 다시 열어 주세요.');
   const recordings = new Map();
@@ -59,7 +59,7 @@ export function createBadgeEditor(element, onEdit) {
       start.setDeletable(false);
       start.initSvg(); start.render(); start.moveBy(20, 16);
       let next = start.nextConnection;
-      for (const node of speechExample) {
+      for (const node of initial) {
         const block = ws.newBlock('badge_' + node.type);
         if (node.type === 'emotion') block.setFieldValue(node.value, 'MOOD');
         if (node.type === 'say') block.setFieldValue(node.text, 'TEXT');
@@ -70,7 +70,8 @@ export function createBadgeEditor(element, onEdit) {
       start.render();
     } finally { B.Events.enable(); }
     ws.clearUndo();
-    ws.scrollCenter();
+    if(initial===speechExample)ws.scrollCenter();
+    else ws.scroll(0,0);
   }
   function read() {
     const tops = ws.getTopBlocks(false);

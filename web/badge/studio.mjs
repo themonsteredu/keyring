@@ -37,6 +37,16 @@ if(kmaId) {
   el('activity-back').textContent = '우리 모둠 활동으로';
   try { classReceipt=JSON.parse(sessionStorage.getItem('keyring-class-v1.receipt.'+classCode)); } catch { /* Private browsing. */ }
 }
+let labProgram;
+if(q.get('day')==='1'&&classReceipt){
+  try {
+    const item=JSON.parse(sessionStorage.getItem('kma.program.'+(classCode||soloCode)));
+    if(item?.station===kmaId&&Array.isArray(item.program)&&item.program.length>0&&item.program.length<=48&&
+      item.program.every(n=>n.type==='emotion'?Object.hasOwn(feelings,n.value):n.type==='wait'&&n.seconds>0&&n.seconds<=20)){
+      labProgram=item.program;
+    }
+  } catch { /* The original observation is still available independently. */ }
+}
 const eye = el('eyes');
 if (Array.from(eye.options).some((o)=>o.value===q.get('eye'))) eye.value=q.get('eye');
 const getMoods = () => eye.value === 'glow' ? newMoods : oldMoods;
@@ -192,7 +202,11 @@ function selectTab(tab) {
           catch { idleEmotion = 'happy'; }
           codeStatus('블록을 바꿨어요. 실행을 눌러 들어 보세요.');
           if (mode === 'code') { previewTitle(); display(true); }
-        });
+        },labProgram);
+        if(labProgram){
+          idleEmotion=labProgram[0].value;
+          codeStatus('하루의 표정을 블록으로 옮겼어요. 실행해서 확인해요.');
+        }
       } catch (error) { codeStatus(error.message, true); }
     }
     editor?.resize();

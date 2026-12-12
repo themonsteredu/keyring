@@ -302,7 +302,9 @@ html:has(body.connecting){background:#f5f7fc;color:#192640}
 @media(prefers-reduced-motion:reduce){.connecting .connect-card:has(#connection-note:empty)::before{animation:none}}
 
 /* The entrance represents the careers program. */
-.relay .course-label{font:600 .95rem var(--display);color:var(--muted)}
+.relay .course-label{margin-right:auto;padding-left:14px;border-left:1px solid #cbd4e8;font:600 .95rem var(--display);color:var(--muted)}
+.relay #studio-go{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:44px;padding:8px 15px;border:1px solid #cbd8fc;border-radius:14px;background:white;color:#2d50c3;font:600 .96rem var(--display);letter-spacing:-.045em}
+.relay #studio-go:hover,.relay #studio-go:focus-visible{background:#eaf0ff;border-color:#92a9ee}
 .relay .welcome-right #main-question{font-size:clamp(1.64rem,2.85vw,2.36rem);text-wrap:balance}
 .relay .newsroom{background:linear-gradient(143deg,#1c3769,#254eb4 58%,#416cc3)}
 .relay .newsroom:before,.relay .newsroom:after{width:113%;height:107%;border-radius:48% 52% 53% 47%;transform:translate(-23%,-59%) rotate(38deg);border-color:#b2e2ff24;box-shadow:0 0 0 19px #b2e2ff09,0 0 0 41px #b2e2ff08,0 0 0 66px #b2e2ff08}
@@ -329,5 +331,6 @@ html:has(body.connecting){background:#f5f7fc;color:#192640}
  .bulletin{padding:18px 0 5px;gap:14px}.broadcast-line{font-size:1rem}.broadcast-line span{font-size:.82rem}
  .readings>div{gap:2px}.metric{font-size:.85rem}.readings b{font-size:2.28rem}
  .broadcast-jobs{padding-top:11px}.broadcast-jobs span{flex-direction:row;font-size:.8rem;gap:4px}
- .broadcast-jobs svg{width:16px}.relay .course-label{font-size:.82rem}
+ .broadcast-jobs svg{width:16px}.relay .course-label,.relay #studio-go span{display:none}
+ .relay #studio-go{padding:7px 10px;gap:5px;font-size:.87rem}
 }

@@ -1,3 +1,4 @@
+import {liveTeacher} from './live.mjs';
 import {el} from '../kma/ui.mjs';
 import {icon,tag,pill,badge,studioURL} from '../relay/visuals.mjs';
 import {comparison,recordTable,findings} from './observer.mjs';
@@ -6,7 +7,8 @@ import {day} from './model.mjs';
 import {careerCards,film,roughDraft} from './careers.mjs';
 
 export const stages=[0,0,0,0,0,0,0,1,1,2,3,3];
-const parts=[[0,'직업 탐색',15],[7,'관측 실습',15],[8,'학교 방송',15],[9,'표정 코딩',20],[10,'꾸미기',20],[11,'공유',5]];
+const newsParts=[[0,'직업 탐색',15],[7,'생방송 대결',30],[9,'표정 코딩',20],[10,'꾸미기',20],[11,'공유',5]];
+const legacyParts=[[0,'직업 탐색',15],[7,'관측 실습',15],[8,'학교 방송',15],[9,'표정 코딩',20],[10,'꾸미기',20],[11,'공유',5]];
 // Each projected question has a separate prompt and wrap-up for the instructor.
 const pages=[
   ['0–2분','날씨 뉴스 한 줄을 누가 만들까요?','네 직업 중에서 내가 맡고 싶은 일은 무엇인가요?',
@@ -110,7 +112,11 @@ function illustrate(i,ctx){
     case 3:return demonstrate();
     case 4:return forecast();
     case 5:return film('newsroom',pages[i][1]);
-    case 6:return el('div',{class:'news-sample'},tag('eyebrow','학교 방송부  ·  AI 초안 예시'),
+    case 6:if(room.live)return el('div',{class:'news-sample'},tag('eyebrow','잠깐!  ·  기상 뉴스 생방송'),
+      el('p',{class:'display'},'“잠깐이요! 관측 기록은 다른데요?”'),
+      el('b',{},'숫자와 단위로 증명하면 1점, 이유까지 설명하면 2점'),
+      tag('','관측원 · 분석가 · 예보관 · 캐스터를 돌아가며 맡아요.'));
+      return el('div',{class:'news-sample'},tag('eyebrow','학교 방송부  ·  AI 초안 예시'),
       el('p',{class:'display'},roughDraft),reveal('취재 순서 보기',()=>el('b',{},'관측 일지 작성 → 기온 분석 → 원고 수정 → 방송')));
     case 7:return observerLesson(room.station,row.station);
     case 8:return el('div',{class:'news-sample'},tag('eyebrow',row.station+' 관측소 · '+day.replaceAll('-','.')),
@@ -120,7 +126,13 @@ function illustrate(i,ctx){
     case 11:return el('div',{class:'sample-list'},tag('display','관측원 · 기록 점검하기'),tag('display','분석가 · 수치로 검증하기'),tag('display','캐스터 · 쉽게 설명하기'),tag('display','개발자 · 규칙 설계하기'));
   }
 }
-export function counts(root,groups){
+export function counts(root,groups,live){
+  if(live){
+    root.replaceChildren(el('summary',{},el('span',{class:'meter'},'참여 '+groups.length+'모둠',
+      tag('','실험 완료 '+groups.filter(g=>g.received).length)),icon('down',16)),
+      el('div',{class:'roster'},...live.board.map(g=>tag('group',g.num+'모둠 · '+g.score+'점'))));
+    return;
+  }
   const summary=el('summary',{},el('span',{class:'meter'},'참여 '+groups.length+'모둠',tag('','분석 완료 '+groups.filter(g=>g.identified).length),tag('','원고 완성 '+groups.filter(g=>g.matched).length),
     tag('','실험 완료 '+groups.filter(g=>g.received).length)),icon('down',16));
   root.replaceChildren(summary,el('div',{class:'roster'},...groups.map(g=>el('span',{class:'group'+(g.matched?' complete':'')},
@@ -128,21 +140,26 @@ export function counts(root,groups){
 }
 export function teacher(ctx){
   const {room,draft,move,status,send}=ctx;
+  if(room.live&&room.stage===1)return liveTeacher(ctx);
+  const parts=room.live?newsParts:legacyParts;
   const i=stages[draft.slide]===room.stage?draft.slide:stages.indexOf(room.stage);
-  const [time,title,line,note,answer]=pages[i],part=parts.findLastIndex(([first])=>first<=i);
+  const opening=['13–15분','제 방송을 멈출 수 있나요?','모둠마다 분석할 사람과 발표할 사람을 정해요.',
+    '뉴스를 진지하게 읽어 주세요. 학생들이 “잠깐!”을 외치면 모둠을 지목하고 “근거가 있나요?”라고 되물어 주세요. 다음 라운드에는 발표자를 바꿉니다.',
+    '오보 찾기 5분, 관측소 추리 5분, 예측 7분, AI 대결 6분, 역할 바꾸기 7분입니다. 빠른 순서대로 점수를 주지 않고 설명을 들은 뒤 채점합니다.'];
+  const [time,title,line,note,answer]=room.live&&i===6?opening:pages[i],part=parts.findLastIndex(([first])=>first<=i);
   const nav=el('nav',{class:'phase-tabs','aria-label':'차시별 수업 단계'},...parts.map(([first,label,mins],index)=>
     el('button',{type:'button','aria-current':index===part?'step':null,disabled:stages[first]>room.opened+1,
-      onclick:()=>move(first)},tag('period',index<3?'1차시':'2차시'),label,tag('mins',mins+'분'))));
+      onclick:()=>move(first)},tag('period',first<9?'1차시':'2차시'),label,tag('mins',mins+'분'))));
   const stage=el('section',{class:'lesson-slide topic-'+i+([2,5,9].includes(i)?' watch':'')},
     el('div',{class:'question'},tag('eyebrow',(i<9?'PART 1  ·  1차시  ':'PART 2  ·  2차시  ')+time),el('h1',{},title),el('p',{},line)),illustrate(i,ctx));
-  const prev=el('button',{class:'text-link',id:'previous-stage',type:'button',disabled:i===0,onclick:()=>move(i-1)},icon('back'),'이전');
+  const prev=el('button',{class:'text-link',id:'previous-stage',type:'button',disabled:i===0,onclick:()=>move(room.live&&i===9?7:i-1)},icon('back'),'이전');
   const advance=()=>move(i+1);
-  const forward=i<11?pill(({6:'학생 활동 열기',8:'Part 2 시작',9:'꾸미기 열기',10:'작품 공유'})[i]||'다음',advance,{id:'next-stage'}):null;
+  const forward=i<11?pill(room.live&&i===6?'생방송 시작':({6:'학생 활동 열기',8:'Part 2 시작',9:'꾸미기 열기',10:'작품 공유'})[i]||'다음',advance,{id:'next-stage'}):null;
   const teacherNotes=el('details',{class:'coach'},el('summary',{},icon('board',18),'교사 메모',icon('down',14)),
     el('div',{class:'cue'},el('p',{},note),el('p',{},answer)));
   const meter=i<7?el('div',{class:'deck-steps'},...pages.slice(0,7).map(([t,label],j)=>
     el('button',{type:'button',title:t+' · '+label,'aria-label':(j+1)+'번 슬라이드','aria-pressed':String(j===i),onclick:()=>move(j)},String(j+1)))):null;
-  const groups=el('details',{id:'groups'});counts(groups,room.groups);
+  const groups=el('details',{id:'groups'});counts(groups,room.groups,room.live);
   const presentation=el('button',{class:'text-link',type:'button',id:'present',onclick:()=>{
     const mode=document.body.classList.toggle('presenting');
     presentation.textContent=mode?'발표 끝내기':'발표 보기';

@@ -1,3 +1,4 @@
+import {actuals} from './news-target.mjs';
 import {stations,rangeMatches,meetsGoal} from '../web/badge/lab/model.mjs';
 import {archive} from '../web/badge/kma/archive.mjs';
 import {reportValid,sites,isHour} from '../web/badge/kma/record.mjs';
@@ -6,6 +7,7 @@ const headers={'Content-Type':'application/json; charset=utf-8','Cache-Control':
   'Access-Control-Allow-Methods':'GET, POST, OPTIONS','Access-Control-Allow-Headers':'content-type'};
 const reply=(status:number,data:unknown)=>new Response(JSON.stringify(data),{status,headers});
 const errors:Record<string,[number,string]>={
+  LOCKED:[409,'이미 접수됐거나 마감된 라운드예요. 현재 방송을 확인하세요.'],
   AUTH:[403,'이 기기에 수업 참여 정보가 없어요. 첫 화면에서 다시 입장하세요.'],CLOSED:[410,'종료된 수업이에요.'],
   NO_ROOM:[404,'수업코드를 확인해 주세요. 새 수업의 코드는 24시간 유효해요.'],FULL_ROOM:[409,'참여 가능한 모둠 수를 넘었어요.'],
   REPORT:[409,'첫 화면에서 고른 시각의 원본을 다시 확인할 수 없어요. 첫 화면에서 관측표를 다시 열어 주세요.'],
@@ -23,11 +25,13 @@ const errors:Record<string,[number,string]>={
   PLACE:[422,'관측소 이름을 다시 확인해 보세요.'],HOUR:[422,'관측한 시각을 다시 확인해 보세요.'],
   ORDER:[409,'이전 활동을 마치고 선생님이 이 단계를 열면 참여할 수 있어요.'],STAGE:[409,'현재 수업 단계를 다시 확인하세요.'],INPUT:[400,'입력한 내용을 확인해 주세요.']
 };
-async function rpc(action:string,code='',actor='',data:unknown={}) {
+async function rpc(action:string,code='',actor='',data:unknown={},channel=false) {
   const key=Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
-  const res=await fetch(Deno.env.get('SUPABASE_URL')+'/rest/v1/rpc/keyring_kma_lesson',{method:'POST',headers:{apikey:key,Authorization:'Bearer '+key,'Content-Type':'application/json'},
+  const res=await fetch(Deno.env.get('SUPABASE_URL')+'/rest/v1/rpc/'+(channel?'keyring_kma_onair':'keyring_kma_lesson'),{method:'POST',headers:{apikey:key,Authorization:'Bearer '+key,'Content-Type':'application/json'},
     body:JSON.stringify({p_action:action,p_code:code,p_actor:actor,p_data:data}),signal:AbortSignal.timeout(7000)});
-  const result=await res.json(); if(!res.ok) throw Error(Object.hasOwn(errors,result.message)?result.message:'DATABASE'); return result;
+  const result=await res.json(); if(!res.ok) throw Error(Object.hasOwn(errors,result.message)?result.message:'DATABASE');
+  if(result.live?.round>=4)result.live.actual=actuals[result.station as keyof typeof actuals];
+  return result;
 }
 async function checkTeacher(pin:unknown,req:Request){
   if(typeof pin!=='string'||!/^\d{4}$/.test(pin))throw Error('PIN');
@@ -72,6 +76,39 @@ async function lessonBook(at:unknown) {
   try{const exact={...await loadHour(at),mode:'pinned'};if(pinned.size>=4)pinned.delete(pinned.keys().next().value);pinned.set(at,exact);return exact;}
   catch{throw Error('REPORT');}
 }
+// The database decides who may speak, lock the round and score. Only structured
+// claims can be projected, never arbitrary text or a client-provided answer key.
+function broadcast(data:any){
+  const number=(x:unknown,min:number,max:number,scale=1)=>{
+    if(typeof x!=='number'||!Number.isFinite(x)||x<min||x>max||Math.abs(x*scale-Math.round(x*scale))>1e-7)throw Error('INPUT');
+    return x;
+  };
+  const round=number(data.round,1,5),cmd=data.cmd;
+  if(['hint','reveal','next'].includes(cmd))return {round,cmd};
+  if(['award','spot','guess'].includes(cmd)){
+    const num=number(data.num,1,120);
+    if(cmd==='award')return {round,cmd,num,score:number(data.score,0,2)};
+    if(cmd==='guess'){
+      if(typeof data.guess!=='boolean')throw Error('INPUT');
+      return {round,cmd,num,guess:data.guess};
+    }
+    return {round,cmd,num};
+  }
+  const b=data.body;
+  if(cmd!=='submit'||!b||typeof b!=='object')throw Error('INPUT');
+  let body;
+  if(round===1)body={hour:number(b.hour,2,8),gap:number(b.gap,0,30,10)};
+  else if(round===2 && ['156','174','168'].includes(b.city))
+    body={city:b.city,rise:number(b.rise,-30,30,10),drop:number(b.drop,-100,100)};
+  else if(round===3)body={temp:number(b.temp,-50,60,10),sample:number(b.sample,0,21)};
+  else if(round===4 && ['team','ai','tie'].includes(b.winner))
+    body={human:number(b.human,0,120,10),model:number(b.model,0,120,10),winner:b.winner};
+  else if(round===5 && ['temp','rh'].includes(b.metric) && typeof b.up==='boolean'){
+    const from=number(b.from,0,22),to=number(b.to,from+1,23);
+    body={from,to,metric:b.metric,up:b.up,amount:number(b.amount,0,100,b.metric==='rh'?1:10)};
+  }else throw Error('INPUT');
+  return {round,cmd,body};
+}
 Deno.serve(async req=>{
   if(req.method==='OPTIONS') return new Response(null,{status:204,headers});
   try {
@@ -81,17 +118,19 @@ Deno.serve(async req=>{
     try {if(Number(req.headers.get('content-length'))>3000) throw Error();const raw=await req.text();if(raw.length>3000) throw Error();body=JSON.parse(raw);}
     catch {return reply(400,{message:'요청 형식을 확인해 주세요.'});}
     const {action,token,code='',data={}}=body??{};
-    if(!['create','solo','join','state','stage','identify','read','receive','close','plan','compare','audit','ask','answer','lookup','resume','range','limit'].includes(action) || typeof token!=='string' ||
+    if(!['live','create','solo','join','state','stage','identify','read','receive','close','plan','compare','audit','ask','answer','lookup','resume','range','limit'].includes(action) || typeof token!=='string' ||
       !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(token) ||
       (!['create','solo'].includes(action)&&(typeof code!=='string'||!/^[0-9A-F]{7}$/.test(code))) || !data || typeof data!=='object') throw Error('INPUT');
     if(action==='create'||action==='resume')await checkTeacher(data.pin,req);
+    const channel=data.channel==='news'||action==='live';
     let input={};
+    if(action==='live')input=broadcast(data);
     if(['create','solo'].includes(action)) {
       const station=data.station??'156';if(!Object.hasOwn(sites,station))throw Error('STATION');
       const report=await lessonBook(data.at);
       // Copy before marking this class. Other lessons share the cached KMA table.
       const activity=data.activity==='lab24'?'lab24':data.activity==='relay'?'relay':null;
-      input={report:activity?{...report,activity}:report,station,inquiry:data.activity==='inquiry'};
+      input={report:activity?{...report,activity,...(channel&&activity==='lab24'&&data.broadcast===true?{onAir:true}:{})}:report,station,inquiry:data.activity==='inquiry'};
     }
     if(action==='stage') {if(![data.stage,data.from].every(x=>Number.isInteger(x)&&x>=0&&x<=3))throw Error('INPUT');input={stage:data.stage,from:data.from};}
     if(action==='identify') input={source:data.source}; if(action==='read') input={station:data.station,meaning:data.meaning};
@@ -106,7 +145,7 @@ Deno.serve(async req=>{
     if(action==='answer'){if(typeof data.id!=='string'||!/^[a-f0-9-]{36}$/.test(data.id))throw Error('INPUT');input={id:data.id,answer:phrase(data.answer,240)};}
     const actor=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(token))),b=>b.toString(16).padStart(2,'0')).join('');
     if(action==='resume'){
-      const session=await rpc('state',code,actor);
+      const session=await rpc('state',code,actor,{},channel);
       if(session.role!=='teacher')throw Error('AUTH');
       return reply(200,session);
     }
@@ -130,7 +169,7 @@ Deno.serve(async req=>{
       if(data.at!==session.report.observedAt)throw Error('HOUR');
       return reply(200,await rpc('read',code,actor,{station:session.station,meaning:'observed'}));
     }
-    return reply(200,await rpc(action,code,actor,input));
+    return reply(200,await rpc(action,code,actor,input,channel));
   } catch(e) {
     const name=e instanceof Error?e.message:'';const detail=Object.hasOwn(errors,name)?errors[name]:undefined;
     if(detail) return reply(detail[0],{error:name,message:detail[1]});

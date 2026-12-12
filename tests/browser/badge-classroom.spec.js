@@ -63,7 +63,7 @@ test('career exploration and two school news reports precede editable expression
    await p.click('#use-rules');
  }
  try{
-   await teacher.goto('/badge/classroom/?role=teacher&station=156');
+   await teacher.goto('/badge/classroom/?role=teacher&station=156&mode=lab');
    await access('0000');await expect(teacher.locator('#pin-message')).toContainText('비밀번호',ready);
    const creation=getRoom(teacher,'create');await access(pin);
    const room=await creation;expect(room.report.activity).toBe('lab24');
@@ -113,7 +113,7 @@ test('career exploration and two school news reports precede editable expression
    await teacher.locator('#activity-back').click();await access(pin);
    await expect(teacher.locator('#room-code')).toHaveText(room.code,ready);
    await forward(11);
-   await solo.goto('/badge/solo/?station=156');await expect(solo.locator('#start-career')).toBeVisible(ready);await solo.click('#start-career');await solve(solo);await solo.click('#part-two');await play(solo);
+   await solo.goto('/badge/solo/?station=156&mode=lab');await expect(solo.locator('#start-career')).toBeVisible(ready);await solo.click('#start-career');await solve(solo);await solo.click('#part-two');await play(solo);
    await expect(solo.locator('#decorate')).toBeVisible(ready);
    for(const p of [teacher,one,two,solo])expect(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
  }finally{

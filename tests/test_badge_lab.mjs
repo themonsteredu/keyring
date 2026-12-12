@@ -48,3 +48,23 @@ test('examples in the two films match the source, and overlapping rules use the 
   assert.equal(active([28,70],rules),'hot');
   assert.equal(active([28,70],{...rules,first:'wet'}),'wet');
 });
+
+test('broadcast evidence accepts all tied peak hours and excludes forecasts from one observed day',async()=>{
+  const {storyProblem,spread,peakHours}=await import('../web/badge/lab/model.mjs');
+  for(const data of Object.values(stations)){
+    const {low,high}=extremes(data);
+    assert.ok(high>data[12][0]);
+    for(const h of peakHours(data)){
+      const story={low:data.findIndex(x=>x[0]===low),high:h,gap:spread(data),scope:'observed',
+        script:'정시 관측값은 '+h+'시 '+high+'도로 가장 높았습니다.'};
+      assert.equal(storyProblem(data,story),null);
+      assert.equal(storyProblem(data,{...story,script:'오후 '+(h-12)+'시에는 '+high+'°C였습니다.'}),null);
+      assert.equal(storyProblem(data,{...story,scope:'forecast'}),'SCOPE');
+      assert.equal(storyProblem(data,{...story,gap:0}),'DIFFERENCE');
+      assert.equal(storyProblem(data,{...story,script:'정오에 기록한 기온은 '+high+'도였습니다.'}),'TIME');
+      assert.equal(storyProblem(data,{...story,script:'오후 세 시 기온은 0도였습니다.'}),'DEGREE');
+    }
+  }
+  assert.deepEqual(peakHours(stations['174']),[14,16]);
+  assert.deepEqual(peakHours(stations['108']),[15,16]);
+});

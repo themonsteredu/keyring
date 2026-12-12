@@ -2,13 +2,13 @@ import {archive} from './archive.mjs';
 import {request} from './api.mjs';
 import {reportValid,availability} from './record.mjs';
 import {by,el} from './ui.mjs';
-import {brand,icon,badge,shortStamp,source,tag} from '../relay/visuals.mjs';
+import {careerBrand,icon,shortStamp,source,tag} from '../relay/visuals.mjs';
 import '../classroom/entry.mjs';
 
-document.querySelector('.word').replaceWith(brand());
+document.querySelector('.word').replaceWith(careerBrand());
 document.querySelector('.pin-select').prepend(icon('pin',18));
 document.querySelector('.pin-select').append(icon('down',16));
-by('direct-studio').prepend(icon('pencil',16));
+
 by('teacher-go').prepend(icon('board',18));
 by('join-go').append(icon('arrow'));
 let data;
@@ -21,16 +21,19 @@ function show(b) {
 }
 function draw() {
   const id=by('station').value,r=data.rows.find(r=>r.id===id);
-  const decor=el('div',{class:'orbit','aria-hidden':'true'},
-    tag('felt cloud',''),tag('felt star',''),tag('felt drop',''),tag('spark a',''),tag('spark b',''),tag('spark c',''));
-  by('record-preview').replaceChildren(decor,badge(r),
-    tag('sr-only',r.station+' 관측소 · '+r.temp+'°C · '+r.rh+'%'));
+  by('record-preview').replaceChildren(bulletin(r));
   by('record-source').replaceChildren(tag('tag',availability(data)),tag('time-text',shortStamp(r)),source(data,'기상청'));
   by('teacher-go').href='/badge/classroom/?'+new URLSearchParams({role:'teacher',station:id,at:r.observedAt});
   by('solo-go').href='/badge/solo/?'+new URLSearchParams({station:id,at:r.observedAt});
 }
 by('station').addEventListener('change',()=>{if(data)draw();});
-// Show the product immediately while the hourly reading is in flight.
-by('record-preview').replaceChildren(badge(archive.rows[0]),tag('sr-only','실제 보관 자료로 미리보기'));
+function bulletin(r){
+  const metric=(label,amount,unit)=>el('div',{},tag('metric',label),el('b',{class:'display'},String(amount),el('small',{},unit)));
+  return el('div',{class:'bulletin'},
+    el('div',{class:'broadcast-line'},icon('station',21),r.station+' 관측소',tag('','관측 자료')),
+    el('div',{class:'readings'},metric('기온',r.temp,'°C'),metric('습도',r.rh,'%')),
+    el('div',{class:'broadcast-jobs'},...['관측','분석','예측','전달'].map((job,i)=>el('span',{},icon(['station','board','forecast','mic'][i],20),job))));
+}
+by('record-preview').replaceChildren(bulletin(archive.rows[0]));
 by('record-source').textContent='기상청 관측표 불러오는 중…';
 request().then(b=>{if(!reportValid(b))throw Error();show(b);}).catch(()=>show(archive));

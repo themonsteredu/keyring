@@ -208,7 +208,7 @@ function pending(ctx,phase) {
   ctx.restore();
 }
 
-export function drawWeatherFace(canvas,weather,frame=0) {
+export function drawWeatherFace(canvas,weather,frame=0,{hideValues=false}={}) {
   const ctx = canvas.getContext('2d',{alpha:false});
   ctx.save();
   ctx.setTransform(canvas.width/100,0,0,canvas.height/100,0,0);
@@ -220,7 +220,7 @@ export function drawWeatherFace(canvas,weather,frame=0) {
   backdrop(ctx,skies[sky] || skies.cloud);
   if (weather && atlas) {
     scene(ctx,weather,phase);
-    drawReadings(ctx,weather);
+    if (!hideValues) drawReadings(ctx,weather);
   } else {
     pending(ctx,phase);
   }

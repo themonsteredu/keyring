@@ -96,7 +96,7 @@ export function createWeatherPanel(onChange, initialCityName, sampleId, receipt,
     if (city.name === initialCityName) select.value = key;
   }
   if (sample) {
-    select.add(new Option((kma?'기상청 수업 기록 · ':'내 관측 기록 · ')+sample.city+' '+sample.stamp, 'lesson'), 0);
+    select.add(new Option(kma?sample.city+' · 수업 기록':'내 관측 기록 · '+sample.city+' '+sample.stamp, 'lesson'), 0);
     select.value = 'lesson';
   }
 
@@ -118,16 +118,19 @@ export function createWeatherPanel(onChange, initialCityName, sampleId, receipt,
     el('weather-credit').hidden = inLesson;
     kmaCredit.hidden=!(inLesson && kma);
     if(inLesson && kma) kmaCredit.querySelector('a').href=sourceUrl(receipt.record.observedAt);
-    help.textContent = inLesson && kma ? '수업에서 받은 기상청 기록이에요. 키링 영상에는 이 관측 시점의 숫자가 그대로 담겨요.' : inLesson ? '첫 활동에서 확인한 모의 자료예요. 다른 도시를 선택하면 현재 날씨를 받아요.' : liveHelp;
+    help.hidden=Boolean(inLesson && kma);
+    el('weather-update').hidden=Boolean(inLesson && kma);
+    help.textContent = help.hidden ? '' : inLesson ? '첫 활동에서 확인한 모의 자료예요. 다른 도시를 선택하면 현재 날씨를 받아요.' : liveHelp;
     el('weather-update').disabled = true;
     onChange();
     try {
       const [next] = await Promise.all([inLesson ? sample : getCityWeather(city, request.signal), prepareWeatherDisplay()]);
       if (weatherRequest !== request) return;
       snapshot = next;
-      notices.textContent = inLesson && kma ? (receipt.mode==='archive'?'보관된 실제 기상청 기록':'기상청 관측 기록')+' · '+next.city+' · '+next.stamp+' 관측 (한국 시각)' : inLesson ? '수업용 모의 자료 · 오전 '+next.stamp+' 관측' : '현지 시각 ' + next.stamp + ' 기준';
+      notices.textContent = inLesson && kma ? (receipt.mode==='archive'?'보관된 실제 기상청 기록':'기상청 관측 기록')+' · '+next.stamp : inLesson ? '수업용 모의 자료 · 오전 '+next.stamp+' 관측' : '현지 시각 ' + next.stamp + ' 기준';
     } catch (error) {
       if (weatherRequest !== request) return;
+      el('weather-update').hidden=false;
       notices.dataset.error = 'true';
       notices.textContent = error.message;
     } finally {

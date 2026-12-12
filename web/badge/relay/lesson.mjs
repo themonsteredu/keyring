@@ -1,0 +1,107 @@
+import {saved,save} from '../kma/api.mjs';
+import {el} from '../kma/ui.mjs';
+import {brand,tag,icon} from './visuals.mjs';
+import {student} from './student.mjs';
+import {teacher,stages,counts} from './teacher.mjs';
+
+export function mount(initial,{call,key}){
+  const {role,code}=initial,teaching=role==='teacher',solo=role==='solo';
+  const cache=key+'.'+code, draft=saved(cache,{});
+  let room=initial,timer,polling=false,busy=false;
+  const memo=fields=>{Object.assign(draft,fields);save(cache,draft);};
+  const header=el('header',{class:'topline'},brand());
+  const main=el('main',{id:'room',class:teaching?'board':'activity'});
+  const status=el('p',{id:'action-status',role:'status','aria-live':'polite'});
+  const sync=el('p',{id:'sync-state',role:'status'});
+  const note=(message='',error=false)=>{status.textContent=message;status.classList.toggle('error',error);};
+  const link=el('button',{id:'copy-link',class:'text-link',type:'button'},icon('copy',16),'학생 링크');
+  link.onclick=async()=>{
+    const url=location.origin+'/badge/classroom/?code='+code;
+    try{await navigator.clipboard.writeText(url);note('학생 링크를 복사했어요.');}catch{note(url);}
+  };
+  if(teaching)header.append(el('div',{class:'share'},tag('code-label','수업코드'),tag('display',code),link));
+  else header.append(tag('team',solo?'혼자 탐구':room.me.num+'모둠'));
+  if(teaching)header.querySelector('.display').id='room-code';
+  for(const sheet of document.querySelectorAll('link[rel=stylesheet]')){
+    if(!sheet.href.includes('/relay/'))sheet.disabled=true;
+  }
+  document.title=(teaching?'교사용 수업':'날씨 한 줄의 여행')+' · 키링 스튜디오';
+  document.body.className='relay '+(teaching?'teaching':'learning');
+  document.body.replaceChildren(header,main,sync);
+
+  function finish(){
+    room.closed=true;clearTimeout(timer);save(key,null);save(cache,null);
+    header.replaceChildren(brand());sync.textContent='';
+    main.replaceChildren(el('section',{class:'finished'},el('h1',{id:'connection-title'},'수업이 종료됐어요'),
+      el('a',{href:'/badge/',class:'action'},'첫 화면으로')));
+  }
+  function view(s){
+    if(teaching)return s.stage;
+    if(s.opened===0)return 'wait';
+    if(!s.me.identified)return 'ticket';
+    if(!s.me.matched)return 'search';
+    if(s.opened<2)return 'found';
+    if(!s.me.receipt)return 'place';
+    return s.opened<3?'done':'studio';
+  }
+  function paint(){
+    if(room.closed)return finish();
+    sync.textContent='';note();
+    const row=room.report.rows.find(r=>r.id===room.station);
+    const ctx={room,row,draft,memo,send,note,status,view:view(room),move,reset};
+    main.replaceChildren(teaching?teacher(ctx):student(ctx));
+    if(teaching&&room.stage===3){
+      save('kma.receipt.'+code,{provider:room.report.provider,record:row,mode:room.report.mode,teacherPreview:true});
+    }else if(room.me?.receipt){
+      const receipt=room.me.receipt;
+      save('kma.receipt.'+code,{...receipt,mode:room.report.mode,arrived:receipt.receivedAt});
+    }
+  }
+  function reset(){
+    if(busy)return;
+    save(key,null);save(cache,null);location.reload();
+  }
+  function move(slide){
+    if(busy||stages[slide]===undefined)return;
+    if(stages[slide]===room.stage){memo({slide});paint();}
+    else send('stage',{from:room.stage,stage:stages[slide]},()=>memo({slide}));
+  }
+  async function send(action,data={},onSuccess){
+    if(busy||room.closed)return false;
+    busy=true;clearTimeout(timer);main.setAttribute('aria-busy','true');note('연결 중…');
+    try{
+      const next=await call(action,data);
+      room=next;onSuccess?.();paint();return true;
+    }catch(e){
+      if(['CLOSED','NO_ROOM'].includes(e.kind))finish();
+      else note(e.message,true);
+      return false;
+    }finally{busy=false;main.removeAttribute('aria-busy');schedule();}
+  }
+  function schedule(){
+    clearTimeout(timer);
+    if(!document.hidden&&!solo&&!room.closed&&!busy)timer=setTimeout(poll,teaching?3000:4000);
+  }
+  async function poll(){
+    if(polling||busy||solo||room.closed||document.hidden)return;
+    polling=true;
+    try{
+      const next=await call('state');
+      if(room.closed||busy||next.revision<room.revision)return;
+      sync.textContent='';
+      if(next.closed)return finish();
+      if(next.revision===room.revision)return;
+      const old=view(room);room=next;
+      // Another team joining must not replace a partially filled form or a drag.
+      if(view(next)!==old)paint();
+      else if(teaching)counts(main.querySelector('#groups'),next.groups);
+    }catch(e){
+      if(['CLOSED','NO_ROOM'].includes(e.kind))finish();
+      else if(!room.closed)sync.textContent='다시 연결 중…';
+    }finally{polling=false;schedule();}
+  }
+  window.addEventListener('pagehide',()=>clearTimeout(timer));
+  window.addEventListener('pageshow',e=>{if(e.persisted)poll();});
+  document.addEventListener('visibilitychange',()=>document.hidden?clearTimeout(timer):poll());
+  paint();schedule();
+}
